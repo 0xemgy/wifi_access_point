@@ -201,8 +201,10 @@ if [ "$OS" = alpine ]; then
 			rc-service syslog start >/dev/null 2>&1 || true
 			rc-update add wap-helper default >/dev/null
 			rc-update add wap-web default >/dev/null
+			# wap-web depends on wap-helper: restarting the helper would restart the web app as well.
+			rc-service wap-web stop >/dev/null 2>&1 || true
 			rc-service wap-helper restart
-			rc-service wap-web restart
+			rc-service wap-web start
 			STARTED=1
 		else
 			warn "OpenRC is not running (not booted with OpenRC?); services installed but not started"

@@ -229,7 +229,7 @@ def test_install(ct: Container) -> None:
     if DISTRO == "alpine":
         assert "syslog" in dexec("rc-update", "show", "boot")
     ps = dexec("ps", "-o", "user,args") if DISTRO == "alpine" else dexec("ps", "-eo", "user,args")
-    web = [line for line in ps.splitlines() if "wap-web" in line and "grep" not in line]
+    web = [line for line in ps.splitlines() if "python /opt/wap/venv/bin/wap-web" in line]
     assert web and all(line.split()[0] == "wap" for line in web), ps  # web app does not run as root
 
 
@@ -241,7 +241,8 @@ def test_https_and_first_login(ct: Container) -> None:
     assert api.login(pw)["must_change_password"] is True
     r = api.client.get("/radios")
     assert r.status_code == 403  # password change required first
-    api.post("/auth/password", {"current_password": pw, "new_password": NEW_ADMIN_PASSWORD})
+    session = api.post("/auth/password", {"current_password": pw, "new_password": NEW_ADMIN_PASSWORD})
+    api.client.headers["X-CSRF-Token"] = session["csrf_token"]  # the session is renewed on password change
     radios = wait_for(lambda: [r for r in api.get("/radios") if r["present"]], 30, "radio detection")
     assert radios[0]["id"] == ct.ap_phy_mac and radios[0]["capabilities"]["ap_supported"]
     uplinks = {u["id"]: u for u in api.get("/uplinks")}
