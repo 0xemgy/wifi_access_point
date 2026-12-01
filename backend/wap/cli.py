@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -29,6 +30,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wap-admin", description="WiFi access point administration")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("migrate", help="create/upgrade the database schema")
+    diag = sub.add_parser(
+        "diagnose", help="write a diagnostics report (JSON, no secrets) for troubleshooting"
+    )
+    diag.add_argument("--output", type=Path, help="write to this file instead of standard output")
     for name, text in (
         ("init-admin", "create the admin user if none exists"),
         ("reset-password", "set a new random password for a user"),
@@ -47,6 +52,17 @@ def main(argv: list[str] | None = None) -> int:
     db.migrate()
     if args.command == "migrate":
         print("Database is up to date.")
+        return 0
+    if args.command == "diagnose":
+        from wap.main import build_backend
+        from wap.services.diagnostics import collect
+
+        text = json.dumps(collect(settings, db, build_backend(settings)), indent=2, default=str)
+        if args.output:
+            args.output.write_text(text + "\n")
+            print(f"Diagnostics written to {args.output}")
+        else:
+            print(text)
         return 0
 
     auth = AuthService(

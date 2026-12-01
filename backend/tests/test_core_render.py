@@ -161,3 +161,23 @@ def test_bridge_name() -> None:
     assert long.startswith("br-") and len(long) <= 15
     with pytest.raises(RenderError):
         bridge_name("../x")
+
+
+TEMPLATE = MOCK_DIR.parent / "deploy" / "templates" / "hostapd-example.conf"
+TEMPLATE_HEADER = """\
+# Example of a hostapd configuration as written by wap-helper to /run/wap/conf/<interface>.conf
+# (reference only: the helper generates these files; manual changes are overwritten).
+# One file per radio; every SSID of the radio is a BSS. Passphrases are masked here.
+# Regenerate: WAP_UPDATE_TEMPLATES=1 pytest tests/test_core_render.py -k template
+"""
+
+
+def test_reference_template_matches_renderer() -> None:
+    import os
+
+    conf = TEMPLATE_HEADER + render_radio(
+        make(band="5g", channel=36, width=80), CAP_A, country_code="DE", mask_secrets=True
+    )
+    if os.environ.get("WAP_UPDATE_TEMPLATES") == "1":
+        TEMPLATE.write_text(conf, newline="\n")
+    assert TEMPLATE.read_text() == conf, "deploy/templates/hostapd-example.conf is outdated (see its header)"

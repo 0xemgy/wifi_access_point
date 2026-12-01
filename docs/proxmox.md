@@ -76,7 +76,8 @@ bash create-container.sh --wifi wlp3s0 \
    ```
 
    While the container runs, the whole WiFi card belongs to it (`iw dev` on the host no longer shows it). When the
-   container stops, the card returns to the host.
+   container stops, the card returns to the host. This can take up to about two minutes: before starting the container
+   again, check that `iw dev` on the host shows the card (see [troubleshooting](troubleshooting.md)).
 4. Start the container and continue with [install.md](install.md).
 
 ### If the WiFi card does not appear in the container: hookscript

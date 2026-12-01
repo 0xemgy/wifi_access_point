@@ -110,3 +110,27 @@ def test_password_encryption_roundtrip() -> None:
     doc["kdf"]["n"] = 2
     with pytest.raises(DecryptionError):
         decrypt_with_password(doc, "pw-123456")
+
+
+def test_diagnose_report_has_no_secrets(client, app, tmp_path, capsys, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import json
+
+    from wap import cli
+
+    create_network(client)
+    apply(client)
+    settings = app.state.ctx.settings
+    toml = tmp_path / "wap.toml"
+    toml.write_text(
+        f'mode = "mock"\ndata_dir = "{settings.data_dir.as_posix()}"\n'
+        f'mock_profile = "{settings.mock_profile.as_posix()}"\n'
+    )
+    monkeypatch.setenv("WAP_CONFIG", str(toml))
+    out = tmp_path / "diag.json"
+    assert cli.main(["diagnose", "--output", str(out)]) == 0
+    text = out.read_text()
+    report = json.loads(text)
+    assert report["database"]["networks"][0]["ssid"] == "Home"
+    assert report["backend"]["capabilities"][0]["id"]
+    assert report["database"]["revisions"][0]["state"] == "applied"
+    assert SECRET_PASSPHRASE not in text and "passphrase_enc" not in text

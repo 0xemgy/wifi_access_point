@@ -1,0 +1,30 @@
+# Example: /etc/network/interfaces on the Proxmox HOST (reference; adapt to your network).
+# The access point needs one host bridge per network that should get an SSID, or VLANs on a
+# VLAN-aware bridge. The container gets one NIC per network (see proxmox/lxc-wifi.conf.example).
+# Apply changes with: ifreload -a
+
+auto lo
+iface lo inet loopback
+
+iface enp1s0 inet manual
+
+# Main bridge, VLAN-aware: untagged = LAN/management, VLANs e.g. 30 = guests.
+auto vmbr0
+iface vmbr0 inet static
+	address 192.168.1.10/24
+	gateway 192.168.1.1
+	bridge-ports enp1s0
+	bridge-stp off
+	bridge-fd 0
+	bridge-vlan-aware yes
+	bridge-vids 2-4094
+
+# Separate bridge for a second physical network (e.g. IoT on a second NIC). No host IP needed.
+auto vmbr1
+iface vmbr1 inet manual
+	bridge-ports enp2s0
+	bridge-stp off
+	bridge-fd 0
+
+# The WiFi card itself is NOT configured here: it is moved into the container while the container runs.
+# Make sure no host service (NetworkManager, wpa_supplicant, iwd) uses it.
