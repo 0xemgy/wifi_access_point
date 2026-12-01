@@ -77,6 +77,9 @@ too (the interface warns about this).
 | restart | `rc-service wap-web restart` | `systemctl restart wap-web` |
 | logs | `grep wap- /var/log/messages` | `journalctl -u wap-helper -u wap-web` |
 
+Diagnostics report for troubleshooting (no secrets): `su -s /bin/sh -c '/opt/wap/venv/bin/wap-admin diagnose' wap`.
+See [troubleshooting.md](troubleshooting.md).
+
 `wap-helper` runs as root and controls hostapd, interfaces and bridges; `wap-web` runs as user `wap` and has no
 privileges. Stopping `wap-helper` switches the WiFi off.
 

@@ -1,0 +1,25 @@
+# Example: /etc/network/interfaces INSIDE the container (Alpine/Debian, ifupdown).
+# In an LXC container Proxmox writes this file itself from the container's network settings
+# (net0, net1, ...); it is shown here for reference and for the VM alternative.
+#
+# Only the management connection has an IP address. The other connections stay without an address:
+# the access point only bridges them to the WiFi networks (no routing, DHCP or firewall).
+# The bridges br-<interface> are NOT configured here: wap-helper creates them at runtime for the
+# connections that have an SSID, and moves the address of a bridged management connection onto
+# its bridge (and back).
+
+auto lo
+iface lo inet loopback
+
+# management (web interface), address from DHCP or static
+auto eth0
+iface eth0 inet dhcp
+
+# networks for SSIDs: link up, no address
+auto eth1
+iface eth1 inet manual
+	up ip link set dev eth1 up
+
+auto eth2
+iface eth2 inet manual
+	up ip link set dev eth2 up

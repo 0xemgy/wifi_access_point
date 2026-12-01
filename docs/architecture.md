@@ -482,7 +482,7 @@ backend source + pre-built wheels for `musllinux` and `manylinux` (x86_64; arm64
    create them) and start them.
 
 Implemented in phase 5: `deploy/install.sh` (POSIX sh), `deploy/uninstall.sh`, `deploy/openrc/`, `deploy/systemd/`,
-`deploy/build-release.sh` (bundle with wheels for CPython 3.12–3.14, x86_64 glibc + musl), `.github/workflows/release.yml`.
+`deploy/build-release.sh` (bundle with wheels for CPython 3.12–3.14, x86_64 glibc + musl) and the CI job *release* (tags `v*`).
 Tested by the CI job *system*: the bundle is installed in Alpine (OpenRC) and Debian (systemd) containers with a real
 init system, an extra uplink and a simulated WiFi card moved into the container's network namespace; the test covers
 first login, apply, a WiFi client, service restart, container restart, upgrade and uninstall. User-facing docs:
@@ -525,7 +525,7 @@ wifi_access_point/
 │   └── templates/           # hostapd + network config templates (reference)
 ├── proxmox/                 # host-side scripts & examples
 ├── docs/                    # architecture, install, proxmox, network, user manual, security, troubleshooting
-├── .github/workflows/       # ci.yml, release.yml
+├── .github/workflows/       # ci.yml (tests, test report, release on tags)
 ├── CLAUDE.md, README.md, spec.md
 ```
 
@@ -550,10 +550,11 @@ holds the cross-cutting suites.
 | R3 | Some nl80211/hostapd operations need more privileges in an unprivileged container | hostapd fails to start | Known case handled: if the kernel rejects hostapd's country code, the helper retries without it (host regulatory domain applies; DFS then unavailable). Others: diagnose with colleague; fallback privileged container (documented trade-off) or VM |
 | R4 | Moving the management IP from `eth0` to `br-eth0` conflicts with Proxmox-managed network config | Lose admin access | Recommendation: keep management on an uplink without SSID, or let the helper handle it with automatic rollback; tested in hwsim CI |
 | R5 | Regulatory domain on host is "world" (00) → few channels, low power | Poor 5 GHz | Documented host setting; UI shows current regdomain prominently |
-| R6 | `mac80211_hwsim` unavailable on GitHub runners | Fewer Linux integration tests | Then run only parsers/renderer tests on Linux and state this in the report |
+| R6 | `mac80211_hwsim` unavailable on GitHub runners | Fewer Linux integration tests | **Resolved:** available on `ubuntu-24.04` (`linux-modules-extra`); the hwsim and system jobs are pinned to it. Newer runner images may lack the package again. |
 | R7 | DFS CAC delays (up to 10 min) look like a failed apply | False rollbacks | Recognise hostapd `DFS` state, extend timeout, show "radar check running" |
-| R8 | No real-hardware feedback loop | Bugs found late | Deployment checklist + `wap-admin diagnose` command producing a redacted diagnostics bundle for the colleague to send back |
+| R8 | No real-hardware feedback loop | Bugs found late | Implemented: [checklist.md](checklist.md), `proxmox/host-check.sh`, `wap-admin diagnose` (JSON report without secrets) |
 | R9 | Capability detection relies on heuristics over `iw list` text (ACS via survey data, WPA3 via BIP cipher + AP auth frames, DFS via radar detect widths, TX power for mac80211 drivers) | Option offered that the card cannot do, or hidden although possible | Parsers are fixture-tested for several card types; refine with the colleague's `iw list`; apply still fails safely with rollback |
+| R10 | After a container stop, the kernel returns the WiFi phy to the host only when the container's network namespace is destroyed; in the system test this took ~110 s with a Debian/systemd container (immediate with Alpine) | Container restarted quickly starts without the card | Documented in troubleshooting (wait for the card before starting); startup restore retries 2 min (hookscript case); Alpine recommended |
 
 **Assumptions:** x86_64 Proxmox VE 8/9 host; one admin user; IPv4/IPv6 handled by existing infrastructure; the
 WiFi card is used exclusively by this container; English UI acceptable.
@@ -582,3 +583,5 @@ WiFi card is used exclusively by this container; English UI acceptable.
 | 5 | Deployment: installer, services, Proxmox scripts, release workflow, installer tests | Release package builds; install tests green on Alpine + Debian |
 | 6 | Documentation, `TEST_REPORT.md`, deployment checklist & diagnostics for the colleague | Definition of Done (spec §17), real-hardware items marked *not hardware-verified* |
 | 7 | (after colleague's feedback) fixes, real hardware profile in `mock/` | Colleague confirms working AP |
+
+**Status (2026-12-01):** phases 1–6 done (simulated hardware only, see [TEST_REPORT.md](../TEST_REPORT.md)); phase 7 waits for the first real deployment.

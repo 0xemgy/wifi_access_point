@@ -256,3 +256,9 @@ def test_everything_off(backend: LinuxBackend, radios: list[RadioCapabilities]) 
     ln = links()
     assert "br-wapup1" not in ln and "wap0_1" not in ln
     assert [s.name for s in backend.services()] == ["wap-helper"]
+
+
+def test_passphrase_never_logged(lab: dict[str, Any]) -> None:
+    log = Path(lab["log"]).read_text()
+    assert "hostapd[" in log  # hostapd output is logged ...
+    assert PASSPHRASE not in log  # ... but never the WiFi passphrase (DEBUG level)
