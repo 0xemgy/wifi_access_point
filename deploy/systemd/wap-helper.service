@@ -1,0 +1,27 @@
+[Unit]
+Description=WiFi access point helper (root; controls hostapd, interfaces and bridges)
+Documentation=https://github.com/0xemgy/wifi_access_point/blob/main/docs/install.md
+After=network-online.target
+Wants=network-online.target
+Before=wap-web.service
+
+[Service]
+Type=simple
+ExecStart=/opt/wap/venv/bin/wap-helper --socket /run/wap/helper.sock --run-dir /run/wap
+Restart=on-failure
+RestartSec=2
+# /run/wap: helper socket, hostapd configs and control sockets (tmpfs). Kept across restarts so the
+# helper can restore the running configuration.
+RuntimeDirectory=wap
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=restart
+# hostapd processes are children of the helper and stop with it.
+KillMode=control-group
+TimeoutStopSec=20
+NoNewPrivileges=yes
+# Options without namespaces only: unprivileged LXC containers often cannot create mount namespaces.
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target

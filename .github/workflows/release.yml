@@ -1,0 +1,48 @@
+name: Release
+
+# Push a tag like v0.1.0 to publish a release, or run manually to only build the bundle (artifact).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Build release bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the GitHub release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check the tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('backend/pyproject.toml','rb'))['project']['version'])")
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != version v$version"; exit 1; }
+      - name: Build
+        run: |
+          (cd frontend && npm ci && npm run build)
+          bash deploy/build-release.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-bundle
+          path: dist/wap-*.tar.gz*
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/wap-*.tar.gz dist/wap-*.tar.gz.sha256 \
+            --title "wap $GITHUB_REF_NAME" \
+            --notes "Installation: docs/install.md. Verification level: see TEST_REPORT.md (not verified on real WiFi hardware unless stated)."

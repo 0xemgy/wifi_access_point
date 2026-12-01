@@ -443,7 +443,7 @@ UI language: English by default; see open question O3.
 | Web hardening | CSP `default-src 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, request body size limits |
 | Privilege separation | See Q7: unprivileged web app, root helper with allowlisted ops, re-validation, no shell |
 | Input validation | Pydantic strict models on every endpoint; helper re-validates; SSID/passphrase character rules prevent config injection |
-| Network exposure | Recommend admin UI only on the management uplink. The listen address is configurable and binds to the management IP by default. |
+| Network exposure | The admin UI listens on all addresses (`0.0.0.0`, configurable), but only the management uplink has an IP address in the container, so it is reachable only from the management network (and from SSIDs bridged to it, which the UI warns about). Binding to the management IP itself was dropped: it breaks when DHCP changes the address and adds no protection. |
 | Supply chain | Locked dependency versions with hashes; `pip-audit`, `npm audit`, `bandit`, `shellcheck` in CI |
 
 ## 8. Test concept
@@ -477,8 +477,16 @@ backend source + pre-built wheels for `musllinux` and `manylinux` (x86_64; arm64
    (DB, secret key, backups), `/run/wap` (runtime, tmpfs).
 4. Create venv from bundled wheels (offline-capable); run Alembic migrations.
 5. Generate secret key, TLS certificate, initial admin password (first install only).
-6. Install `wap-helper` and `wap-web` services (OpenRC scripts with `supervise-daemon` / systemd units with
-   hardening options) and start them.
+6. Install `wap-helper` and `wap-web` services (OpenRC scripts with `supervise-daemon`, logging via syslog /
+   systemd units with hardening options that need no namespaces, since unprivileged LXC containers often cannot
+   create them) and start them.
+
+Implemented in phase 5: `deploy/install.sh` (POSIX sh), `deploy/uninstall.sh`, `deploy/openrc/`, `deploy/systemd/`,
+`deploy/build-release.sh` (bundle with wheels for CPython 3.12–3.14, x86_64 glibc + musl), `.github/workflows/release.yml`.
+Tested by the CI job *system*: the bundle is installed in Alpine (OpenRC) and Debian (systemd) containers with a real
+init system, an extra uplink and a simulated WiFi card moved into the container's network namespace; the test covers
+first login, apply, a WiFi client, service restart, container restart, upgrade and uninstall. User-facing docs:
+[install.md](install.md), [proxmox.md](proxmox.md).
 
 **Proxmox host side** (`proxmox/`, run by the admin, never by the app):
 

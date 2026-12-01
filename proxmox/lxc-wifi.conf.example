@@ -1,0 +1,16 @@
+# Example additions to /etc/pve/lxc/<vmid>.conf for the WiFi access point container.
+# See docs/proxmox.md. create-container.sh writes these lines for you.
+
+# One container NIC per network that should get WiFi (also possible in the GUI: Container -> Network).
+# firewall=0 is required: the Proxmox firewall's MAC filter would drop frames from WiFi clients.
+net0: name=eth0,bridge=vmbr0,ip=dhcp,firewall=0
+net1: name=eth1,bridge=vmbr1,ip=manual,firewall=0
+net2: name=eth2,bridge=vmbr0,tag=30,ip=manual,firewall=0
+
+# Move the WiFi card into the container (primary method). "link" is the card's interface name
+# on the host (iw dev). The whole wireless phy moves; it returns to the host when the container stops.
+# Requires "iw" on the host (apt install iw). Not configurable in the GUI.
+lxc.net.10.type: phys
+lxc.net.10.link: wlp3s0
+lxc.net.10.name: wlan0
+lxc.net.10.flags: up

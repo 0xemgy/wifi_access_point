@@ -136,3 +136,15 @@ def test_cli_init_admin(tmp_path, monkeypatch, capsys) -> None:  # type: ignore[
     r = c.post(f"{API}/auth/login", json={"username": "admin", "password": password})
     assert r.status_code == 200 and r.json()["must_change_password"] is True
     app.state.ctx.db.dispose()
+
+
+def test_settings_paths_from_toml_strings(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from pathlib import Path
+
+    from wap.settings import load_settings
+
+    cfg = tmp_path / "wap.toml"
+    cfg.write_text(f'data_dir = "{tmp_path.as_posix()}"\ntls_cert = "/etc/wap/tls/cert.pem"\ntls_key = ""\n')
+    monkeypatch.setenv("WAP_CONFIG", str(cfg))
+    s = load_settings()
+    assert s.tls_cert == Path("/etc/wap/tls/cert.pem") and s.tls_key is None and s.data_dir == tmp_path

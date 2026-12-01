@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -96,7 +97,12 @@ def _initialise(ctx: AppContext) -> None:
             )
         elif not has_user:
             log.warning("No admin user exists yet. Create one with: wap-admin init-admin")
-    ctx.apply.restore_on_startup()
+    if ctx.settings.is_mock:
+        ctx.apply.restore_on_startup()
+    else:  # the helper may still be starting (boot): retry in the background
+        threading.Thread(
+            target=ctx.apply.restore_on_startup, kwargs={"wait_seconds": 120.0}, name="restore", daemon=True
+        ).start()
 
 
 def _install_handlers(app: FastAPI, settings: Settings) -> None:

@@ -1,0 +1,6 @@
+# Shell scripts and service files run on Linux: always LF, also when checked out on Windows.
+*.sh text eol=lf
+deploy/openrc/* text eol=lf
+deploy/systemd/* text eol=lf
+proxmox/* text eol=lf
+tests/install/**/Dockerfile text eol=lf

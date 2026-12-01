@@ -1,0 +1,27 @@
+[Unit]
+Description=WiFi access point web interface
+Documentation=https://github.com/0xemgy/wifi_access_point/blob/main/docs/install.md
+After=network-online.target wap-helper.service
+Wants=network-online.target wap-helper.service
+
+[Service]
+Type=simple
+User=wap
+Group=wap
+WorkingDirectory=/var/lib/wap
+Environment=WAP_CONFIG=/etc/wap/wap.toml
+ExecStart=/opt/wap/venv/bin/wap-web
+Restart=on-failure
+RestartSec=2
+UMask=0077
+# Hardening without namespaces (they often fail in unprivileged LXC containers).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

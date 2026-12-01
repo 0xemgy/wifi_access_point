@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import logging
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
@@ -296,8 +297,13 @@ class ApplyManager:
 
     # -- startup ---------------------------------------------------------------
 
-    def restore_on_startup(self) -> None:
-        """Bring the backend to the last applied configuration (e.g. after a reboot)."""
+    def restore_on_startup(self, wait_seconds: float = 0.0, retry_interval: float = 2.0) -> None:
+        """Bring the backend to the last applied configuration (e.g. after a reboot).
+
+        `wait_seconds`: keep retrying this long while the backend is unreachable (at boot the web app
+        may start before the helper's socket exists, or the WiFi card is moved into the container by a
+        Proxmox hookscript only after the container started).
+        """
         with self.ctx.db.transaction() as db:
             last_any = latest_revision(db, state=None)
             applied = latest_revision(db)
@@ -313,13 +319,22 @@ class ApplyManager:
             desired = desired_from_snapshot(
                 applied.snapshot, self.ctx.secrets, self.ctx.settings.country_code
             )
-        try:
-            self.ctx.backend.apply(desired)
-            log.info("restored applied configuration revision %s", applied.id)
-        except BackendError as exc:
-            log.error("could not restore applied configuration: %s", exc)
-            self.status.last_result = "failed"
-            self.status.message = f"Restoring the configuration after start failed: {exc}"
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            try:
+                with self._lock:  # never overlap with an apply started by a user
+                    self.ctx.backend.apply(desired)
+                log.info("restored applied configuration revision %s", applied.id)
+                return
+            except BackendError as exc:
+                if time.monotonic() < deadline:
+                    log.info("restoring the configuration failed (%s); retrying", exc)
+                    time.sleep(retry_interval)
+                    continue
+                log.error("could not restore applied configuration: %s", exc)
+                self.status.last_result = "failed"
+                self.status.message = f"Restoring the configuration after start failed: {exc}"
+                return
 
     # -- apply -----------------------------------------------------------------
 

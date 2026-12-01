@@ -1,0 +1,26 @@
+#!/sbin/openrc-run
+# shellcheck shell=sh disable=SC2034  # the variables are read by openrc-run
+# Privileged WiFi helper of the access point manager (controls hostapd, interfaces, bridges).
+
+name="wap-helper"
+description="WiFi access point helper (root)"
+supervisor="supervise-daemon"
+command="/opt/wap/venv/bin/wap-helper"
+command_args="--socket /run/wap/helper.sock --run-dir /run/wap"
+output_logger="logger -t wap-helper -p daemon.info"
+error_logger="logger -t wap-helper -p daemon.err"
+respawn_delay=2
+respawn_max=10
+respawn_period=120
+# give hostapd time to shut down cleanly
+retry="TERM/15/KILL/5"
+
+depend() {
+	need net
+	use logger
+	before wap-web
+}
+
+start_pre() {
+	checkpath --directory --mode 0755 --owner root:root /run/wap
+}
