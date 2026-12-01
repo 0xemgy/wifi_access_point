@@ -197,10 +197,13 @@ jobs:
         run: |
           sudo modprobe mac80211_hwsim radios=3
           # On the real system the regulatory domain is set on the Proxmox host; here we set it ourselves.
+          ls -l /lib/firmware/regulatory.db* || true
+          sudo iw reg reload || true
           sudo iw reg set DE
-          sleep 1
+          for i in $(seq 1 15); do iw reg get | grep -q "country DE" && break; sleep 1; done
           iw reg get | head -n 3
-          iw dev
+          sudo dmesg | grep -i -E "cfg80211|regulatory|regdb" | tail -n 10 || true
+          iw dev | grep -E "phy#|Interface"
       - name: Install backend
         run: python -m pip install -e backend pytest
       - name: Integration tests (as root)

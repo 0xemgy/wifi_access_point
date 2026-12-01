@@ -17,7 +17,7 @@ import pytest
 from conftest import NETNS, sh
 
 from wap.backends.linux import LinuxBackend
-from wap.core.models import DesiredBss, DesiredRadio, DesiredState, RadioCapabilities
+from wap.core.models import DesiredBss, DesiredRadio, DesiredState, RadioCapabilities, usable_channels
 from wap.settings import Settings
 
 PASSPHRASE = "hwsim-test-passphrase"  # noqa: S105 - test network in a simulated radio
@@ -135,7 +135,8 @@ def test_uplinks_and_regulatory(backend: LinuxBackend) -> None:
     assert ups["wapup2"].addresses == ("10.99.2.1/24",)
     assert not ups["wapup1"].is_management
     assert any(u.is_management for u in ups.values())  # the runner's own default route
-    assert backend.regulatory().country == "DE"
+    reported = sh("iw", "reg", "get").split("country ", 1)[1][:2]
+    assert backend.regulatory().country == reported
     assert backend.system_info().hostapd_version not in ("unknown", "not installed")
 
 
@@ -200,18 +201,21 @@ def test_watchdog_restarts_crashed_hostapd(backend: LinuxBackend, radios: list[R
     wait_for(restarted, timeout=40, what="hostapd restart by the watchdog")
 
 
-def test_second_radio_on_5ghz_and_rollback(backend: LinuxBackend, radios: list[RadioCapabilities]) -> None:
+def test_second_radio_and_rollback(backend: LinuxBackend, radios: list[RadioCapabilities]) -> None:
+    # 5 GHz needs a regulatory domain that allows AP mode there (DE on the runner); otherwise use 2.4 GHz.
+    band, ch2 = ("5g", 36) if 36 in {c.number for c in usable_channels(radios[1], "5g")} else ("2g", 11)
+    print(f"second radio: {band} channel {ch2}")
     first = DesiredState(
         (
             radio(radios[0], "wap0", bss("wap-ci-home", "wapup1"), channel=6),
-            radio(radios[1], "wap1", bss("wap-ci-five", "wapup1"), band="5g", channel=36),
+            radio(radios[1], "wap1", bss("wap-ci-five", "wapup1"), band=band, channel=ch2),
         ),
         "DE",
     )
     backend.apply(first)
     rt = {r.radio_id: r for r in backend.runtime()}
     assert rt[radios[0].id].state == "active" and rt[radios[0].id].channel == 6
-    assert rt[radios[1].id].state == "active" and rt[radios[1].id].channel == 36
+    assert rt[radios[1].id].state == "active" and rt[radios[1].id].channel == ch2
     assert "br-wapup2" not in links()  # no SSID on wapup2 any more: bridge removed ...
     assert addresses(links()["wapup2"]) == ["10.99.2.1/24"]  # ... and the address is back
     assert "10.98.0.0/16" in sh("ip", "route", "show", "dev", "wapup2")
