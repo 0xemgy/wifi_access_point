@@ -35,8 +35,8 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Lint (ruff)
         run: |
-          ruff check wap tests ../tests/integration
-          ruff format --check wap tests ../tests/integration
+          ruff check wap tests ../tests/integration ../tests/install
+          ruff format --check wap tests ../tests/integration ../tests/install
       - name: Type check (mypy)
         run: mypy wap
       - name: Security scan (bandit)
@@ -219,3 +219,79 @@ jobs:
         with:
           name: hwsim-test-results
           path: test-results/
+
+  scripts:
+    name: Scripts (shellcheck, unit files, dry runs)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: shellcheck deploy/*.sh deploy/openrc/* proxmox/*.sh
+      - name: systemd unit files
+        run: |
+          sudo install -d /opt/wap/venv/bin
+          for b in wap-helper wap-web; do printf '#!/bin/sh\n' | sudo tee /opt/wap/venv/bin/$b >/dev/null; sudo chmod +x /opt/wap/venv/bin/$b; done
+          systemd-analyze verify deploy/systemd/wap-helper.service deploy/systemd/wap-web.service
+      - name: Proxmox script dry run
+        run: |
+          bash proxmox/create-container.sh --help >/dev/null
+          bash proxmox/create-container.sh --dry-run --wifi wlp3s0 --mgmt vmbr0 --uplink vmbr1 --uplink vmbr0,tag=30 \
+            --bundle README.md | tee dry-run.txt
+          grep -q -- "--net1 name=eth1,bridge=vmbr1,ip=manual,firewall=0" dry-run.txt
+          grep -q -- "--net2 name=eth2,bridge=vmbr0,tag=30,ip=manual,firewall=0" dry-run.txt
+          grep -q "lxc.net.10.link: wlp3s0" dry-run.txt
+          if bash proxmox/create-container.sh --dry-run --wifi 'bad;name' 2>/dev/null; then exit 1; fi
+          bash proxmox/wap-wifi-hook.sh 100 pre-start
+          sh deploy/install.sh --help >/dev/null
+
+  system:
+    name: System test (${{ matrix.distro }} container, installer, services, hwsim)
+    runs-on: ubuntu-24.04  # see job "hwsim"
+    needs: [scripts]
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [alpine, debian]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build release bundle
+        run: |
+          (cd frontend && npm ci && npm run build)
+          bash deploy/build-release.sh
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wpasupplicant iw wireless-regdb
+          if ! modinfo mac80211_hwsim >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
+          fi
+      - name: Load simulated WiFi radios
+        run: |
+          sudo modprobe mac80211_hwsim radios=2
+          sudo iw reg reload || true
+          sudo iw reg set DE
+          for i in $(seq 1 15); do iw reg get | grep -q "country DE" && break; sleep 1; done
+      - name: System test
+        run: |
+          python -m pip install pytest httpx
+          sudo WAP_SYSTEM_DISTRO=${{ matrix.distro }} WAP_BUNDLE="$(ls "$PWD"/dist/wap-*.tar.gz)" \
+            "$(command -v python)" -m pytest tests/install -v -s -p no:cacheprovider \
+            --junitxml=test-results/junit-system-${{ matrix.distro }}.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: system-test-${{ matrix.distro }}
+          path: test-results/
+      - uses: actions/upload-artifact@v7
+        if: matrix.distro == 'alpine'
+        with:
+          name: release-bundle
+          path: dist/wap-*.tar.gz*

@@ -182,3 +182,32 @@ def test_status_dashboard(client: TestClient, clock: FakeClock) -> None:
     assert s["wifi"]["state"] == "active" and s["unapplied_changes"] == 0
     assert {r["id"] for r in s["radios"]} == {RADIO_A, RADIO_B}
     assert s["system"]["hostname"] == "wap-sim"
+
+
+def test_restore_on_startup_retries_while_backend_unreachable(client, app, backend) -> None:  # type: ignore[no-untyped-def]
+    from wap.backends.base import ApplyError, BackendError
+
+    create_network(client)
+    apply(client)
+    ctx = app.state.ctx
+    real_apply = backend.apply
+    calls: list[int] = []
+
+    def flaky(desired):  # type: ignore[no-untyped-def]
+        calls.append(1)
+        if len(calls) <= 2:
+            raise BackendError("The WiFi helper is not running.")
+        real_apply(desired)
+
+    backend.apply = flaky
+    ctx.apply.restore_on_startup(wait_seconds=10, retry_interval=0)
+    assert len(calls) == 3 and ctx.apply.status.last_result == "success"
+
+    def rejected(desired):  # type: ignore[no-untyped-def]
+        calls.append(1)
+        raise ApplyError("hostapd did not start")
+
+    calls.clear()
+    backend.apply = rejected
+    ctx.apply.restore_on_startup(wait_seconds=0, retry_interval=0)
+    assert len(calls) == 1 and ctx.apply.status.last_result == "failed"

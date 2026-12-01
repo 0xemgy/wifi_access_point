@@ -42,6 +42,10 @@ class Settings:
     max_body_bytes: int = 2 * 1024 * 1024
 
     def __post_init__(self) -> None:
+        for f in fields(self):  # values from the TOML file arrive as strings
+            value = getattr(self, f.name)
+            if "Path" in str(f.type) and isinstance(value, str):
+                setattr(self, f.name, Path(value) if value else None)
         self.data_dir = Path(self.data_dir)
         if not self.database_url:
             self.database_url = f"sqlite:///{(self.data_dir / 'wap.sqlite3').as_posix()}"

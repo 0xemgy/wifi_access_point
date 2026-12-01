@@ -204,8 +204,13 @@ class HelperCore:
             now = self.clock()
             if not fresh and self._caps_cache and now - self._caps_cache[0] < CAPS_TTL:
                 return self._caps_cache[1]
-            infos = parse_iw_list(self.runner.run("iw", ["list"]).stdout)
-            devs = parse_iw_dev(self.runner.run("iw", ["dev"]).stdout)
+            try:
+                infos = parse_iw_list(self.runner.run("iw", ["list"]).stdout)
+                devs = parse_iw_dev(self.runner.run("iw", ["dev"]).stdout)
+            except CommandError as exc:
+                # e.g. "nl80211 not found": no WiFi support in this kernel/container. Report no radios.
+                log.warning("WiFi detection failed: %s", exc)
+                infos, devs = [], []
             out: dict[str, _Phy] = {}
             for info in infos:
                 if not PHY_RE.match(info.name):
@@ -241,7 +246,7 @@ class HelperCore:
 
     def uplinks(self) -> list[UplinkInfo]:
         links = self.net.links()
-        wireless = {d.name for d in parse_iw_dev(self.runner.run("iw", ["dev"]).stdout)}
+        wireless = self._wireless_names()
         by_name = {link.name: link for link in links}
         default_dev = self.net.default_dev()
         out = []
@@ -257,6 +262,10 @@ class HelperCore:
             mgmt = default_dev is not None and default_dev in (link.name, carrier.name if carrier else None)
             out.append(UplinkInfo(link.name, link.mac, link.up, addrs, mgmt))
         return out
+
+    def _wireless_names(self) -> set[str]:
+        res = self.runner.run("iw", ["dev"], check=False)
+        return {d.name for d in parse_iw_dev(res.stdout)} if res.returncode == 0 else set()
 
     def regulatory(self) -> Regulatory:
         res = self.runner.run("iw", ["reg", "get"], check=False)
@@ -533,7 +542,7 @@ class HelperCore:
         return [Neighbor(ip, mac, dev) for ip, mac, dev in parse_ip_neigh(res.stdout)]
 
     def interfaces(self) -> list[InterfaceInfo]:
-        wireless = {d.name for d in parse_iw_dev(self.runner.run("iw", ["dev"]).stdout)}
+        wireless = self._wireless_names()
         out = []
         for link in self.net.links():
             if link.link_type == "loopback":

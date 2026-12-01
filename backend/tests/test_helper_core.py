@@ -389,3 +389,9 @@ def test_state_file_is_private(env: Env) -> None:
 
 def test_core_module_has_no_web_dependencies() -> None:
     assert "fastapi" not in core_module.__dict__
+
+
+def test_no_wifi_support_means_no_radios(env: Env) -> None:
+    env.system.fail.add(("iw",))  # e.g. "nl80211 not found" in a container without WiFi
+    assert env.core.capabilities() == []
+    assert [r.state for r in env.core.runtime()] == []

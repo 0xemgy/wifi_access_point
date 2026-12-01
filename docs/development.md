@@ -99,6 +99,21 @@ veth pairs and bridges), so they only run in the CI job `hwsim` or a throwaway L
 sudo modprobe mac80211_hwsim radios=3 && sudo iw reg set DE
 sudo WAP_HWSIM=1 backend/.venv/bin/python -m pytest tests/integration -v
 ```
+## Release bundle and installer
+
+```sh
+(cd frontend && npm ci && npm run build)
+bash deploy/build-release.sh          # Linux: dist/wap-<version>.tar.gz (+ .sha256)
+```
+
+The bundle contains the application wheel and pre-built dependency wheels (CPython 3.12–3.14, x86_64, glibc and
+musl), the built web interface, `deploy/`, `proxmox/` and `docs/`. Pushing a tag `v<version>` (matching
+`backend/pyproject.toml`) publishes it as a GitHub release (`.github/workflows/release.yml`).
+
+Installer tests (CI jobs `scripts` and `system`): shellcheck, `systemd-analyze verify`, a dry run of
+`proxmox/create-container.sh`, and [tests/install/](../tests/install/), which installs the bundle in Alpine and
+Debian containers with a real init system and a simulated WiFi card (root, docker and `mac80211_hwsim` needed).
+
 ## Code map
 
 | Path | Content |
