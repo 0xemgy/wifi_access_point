@@ -24,7 +24,7 @@ echo "$VERSION" >"$OUT/VERSION"
 
 echo "==> building the application wheel"
 $PYTHON -m pip wheel --quiet --no-deps --wheel-dir "$OUT/wheels" ./backend
-APP_WHEEL=$(ls "$OUT"/wheels/wap-*.whl)
+APP_WHEEL=$(find "$OUT/wheels" -name 'wap-*.whl' | head -n 1)
 
 echo "==> downloading dependency wheels"
 for py in 3.12 3.13 3.14; do
@@ -36,7 +36,8 @@ for py in 3.12 3.13 3.14; do
 	done
 done
 
+# shellcheck disable=SC2094  # SHA256SUMS itself is excluded from the list
 (cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS)
 tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
 (cd dist && sha256sum "$NAME.tar.gz" >"$NAME.tar.gz.sha256")
-echo "==> dist/$NAME.tar.gz ($(du -h "dist/$NAME.tar.gz" | cut -f1), $(ls "$OUT/wheels" | wc -l) wheels)"
+echo "==> dist/$NAME.tar.gz ($(du -h "dist/$NAME.tar.gz" | cut -f1), $(find "$OUT/wheels" -name '*.whl' | wc -l) wheels)"

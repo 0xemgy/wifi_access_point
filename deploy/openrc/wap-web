@@ -1,5 +1,5 @@
 #!/sbin/openrc-run
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2034  # the variables are read by openrc-run
 # Web interface of the access point manager (runs as the unprivileged user "wap").
 
 name="wap-web"

@@ -1,5 +1,5 @@
 #!/sbin/openrc-run
-# shellcheck shell=sh
+# shellcheck shell=sh disable=SC2034  # the variables are read by openrc-run
 # Privileged WiFi helper of the access point manager (controls hostapd, interfaces, bridges).
 
 name="wap-helper"

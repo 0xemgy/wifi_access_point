@@ -56,12 +56,14 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # ---------------------------------------------------------------------------- operating system
 
 [ -r /etc/os-release ] || die "/etc/os-release not found"
+# shellcheck source=/dev/null
 OS_ID=$(. /etc/os-release && echo "${ID:-}")
 case "$OS_ID" in
 alpine) OS=alpine ;;
 debian | ubuntu) OS=debian ;;
 *) die "unsupported distribution '$OS_ID' (supported: Alpine, Debian)" ;;
 esac
+# shellcheck source=/dev/null
 say "Installing on $(. /etc/os-release && echo "${PRETTY_NAME:-$OS_ID}")"
 
 if [ "$OS" = alpine ]; then

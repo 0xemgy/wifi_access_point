@@ -24,7 +24,7 @@ else
 		[[ -e "$phy" ]] || { echo "no wireless phy found (driver missing or card in a container/VM)"; break; }
 		name=$(basename "$phy")
 		driver=$(basename "$(readlink -f "$phy/device/driver")" 2>/dev/null)
-		echo "$name: permanent MAC $(cat "$phy/macaddress"), driver ${driver:-?}, interfaces: $(ls "$phy/device/net" 2>/dev/null | tr '\n' ' ')"
+		echo "$name: permanent MAC $(cat "$phy/macaddress"), driver ${driver:-?}, interfaces: $(find "$phy/device/net" -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null)"
 	done
 	iw dev
 fi

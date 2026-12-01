@@ -164,7 +164,7 @@ lxc.net.10.link: $WIFI
 lxc.net.10.name: wlan0
 lxc.net.10.flags: up"
 echo "+ append to $CONF:"
-echo "$PHYS" | sed 's/^/    /'
+while IFS= read -r line; do echo "    $line"; done <<<"$PHYS"
 if [[ $DRY_RUN -eq 0 ]]; then printf '%s\n' "$PHYS" >>"$CONF"; fi
 
 run pct start "$VMID"
