@@ -47,6 +47,37 @@ Schema changes need an Alembic migration:
 .\.venv\Scripts\alembic -c wap/migrations/alembic.ini revision --autogenerate -m "describe change"
 ```
 
+## Frontend
+
+Requirements: Node.js 22+.
+
+```powershell
+cd frontend
+npm install
+npm run dev          # http://localhost:5173, proxies /api to the backend on 127.0.0.1:8443
+```
+
+Start the backend (`wap-web`, see above) in a second terminal first. For a production-like setup run
+`npm run build`; the backend then serves `frontend/dist` itself on http://127.0.0.1:8443/.
+
+| Command | Purpose |
+|---|---|
+| `npm test` | unit and component tests (Vitest, fake API) |
+| `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
+| `npm run build` | production build into `dist/` |
+
+## End-to-end tests
+
+Browser tests against the real backend in mock mode ([tests/e2e/](../tests/e2e/)):
+
+```powershell
+cd frontend; npm run build; cd ..\tests\e2e
+npm install
+npx playwright install chromium
+$env:E2E_PYTHON = "..\..\backend\.venv\Scripts\python.exe"
+npx playwright test
+```
+
 ## Code map
 
 | Path | Content |
@@ -57,3 +88,6 @@ Schema changes need an Alembic migration:
 | `wap/api/` | FastAPI routers and schemas |
 | `wap/db/`, `wap/migrations/` | SQLAlchemy models, Alembic migrations |
 | `wap/security/` | Argon2id passwords, encryption, log redaction |
+| `frontend/src/api/` | API client (CSRF, errors), types, TanStack Query hooks |
+| `frontend/src/pages/` | Dashboard, WiFi Networks, Radios, Clients, System, Administration, Login |
+| `frontend/src/components/` | layout, pending-changes/apply bar, simulation banner, UI primitives |

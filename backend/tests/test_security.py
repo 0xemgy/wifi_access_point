@@ -34,7 +34,7 @@ def test_every_api_endpoint_requires_authentication(anon: TestClient) -> None:
 
 def test_healthz_reveals_nothing(anon: TestClient) -> None:
     r = anon.get(f"{API}/healthz")
-    assert r.json() == {"ok": True}
+    assert r.json() == {"ok": True, "simulated": True}
     assert "server" not in {k.lower() for k in r.headers}
 
 
