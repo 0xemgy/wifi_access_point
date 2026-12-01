@@ -133,7 +133,19 @@ class Container:
             )
 
         # After a container stop the kernel returns the phy asynchronously (namespace cleanup).
-        phy = wait_for(find_phy, 60, "the WiFi phy to return to the host", interval=1)
+        started = time.time()
+        try:
+            phy = wait_for(find_phy, 180, "the WiFi phy to return to the host", interval=1)
+        except AssertionError:
+            for cmd in (
+                ["ls", "-l", "/sys/class/ieee80211"],
+                ["iw", "dev"],
+                ["lsns", "-t", "net"],
+                ["sh", "-c", "dmesg | tail -n 40"],
+            ):
+                print("$", " ".join(cmd), "\n", sh(*cmd, check=False))
+            raise
+        print(f"phy back on the host after {time.time() - started:.1f} s")
         sh("iw", "phy", phy, "set", "netns", pid)
 
 
