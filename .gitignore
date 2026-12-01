@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+playwright-report/
+test-results/
+
+# Local runtime data (mock mode, dev databases, secrets)
+/var/
+*.sqlite3
+*.db
+secret.key
+*.pem
+
+# Build output
+/dist/
+/build/
+/release/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
