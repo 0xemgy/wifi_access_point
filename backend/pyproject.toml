@@ -35,6 +35,7 @@ dev = [
 [project.scripts]
 wap-web = "wap.server:main"
 wap-admin = "wap.cli:main"
+wap-helper = "wap.helper.server:main"
 
 [tool.setuptools.packages.find]
 include = ["wap*"]
@@ -63,5 +64,6 @@ ignore = ["S101", "B008"]
 
 [tool.mypy]
 python_version = "3.12"
+platform = "linux"  # the target platform; also when type-checking on a Windows dev machine
 ignore_missing_imports = true
 check_untyped_defs = true

@@ -1,0 +1,43 @@
+Wiphy phy1
+	wiphy index: 1
+	max # scan SSIDs: 4
+	Supported Ciphers:
+		* WEP40 (00-0f-ac:1)
+		* CCMP-128 (00-0f-ac:4)
+		* CMAC (00-0f-ac:6)
+		* GCMP-256 (00-0f-ac:9)
+	Available Antennas: TX 0xf RX 0xf
+	Supported interface modes:
+		  * managed
+		  * AP
+		  * AP/VLAN
+		  * monitor
+		  * mesh point
+	Band 2:
+		Capabilities: 0x9ff
+			RX LDPC
+			HT20/HT40
+		VHT Capabilities (0x339071b2):
+			Max MPDU length: 11454
+		Frequencies:
+			* 5180 MHz [36] (23.0 dBm)
+			* 5200 MHz [40] (23.0 dBm)
+			* 5220 MHz [44] (23.0 dBm)
+			* 5240 MHz [48] (23.0 dBm)
+			* 5260 MHz [52] (23.0 dBm) (radar detection)
+			  DFS state: usable (for 5 sec)
+			  DFS CAC time: 60000 ms
+			* 5280 MHz [56] (23.0 dBm) (radar detection)
+			* 5300 MHz [60] (23.0 dBm) (radar detection)
+			* 5320 MHz [64] (23.0 dBm) (radar detection)
+			* 5745 MHz [149] (13.0 dBm) (no IR)
+	Supported commands:
+		  * new_interface
+		  * set_wiphy
+	valid interface combinations:
+		  * #{ AP, mesh point } <= 16, #{ managed } <= 19,
+		    total <= 19, #channels <= 1, STA/AP BI must match, radar detect widths: { 20 MHz (no HT), 20 MHz, 40 MHz, 80 MHz, 160 MHz }
+	Supported TX frame types:
+		  * AP: 0x00 0x10 0x20 0x30 0x40 0x50 0x60 0x70 0x80 0x90 0xa0 0xb0 0xc0 0xd0 0xe0 0xf0
+	Supported RX frame types:
+		  * AP: 0x00 0x20 0x40 0xa0 0xb0 0xc0 0xd0

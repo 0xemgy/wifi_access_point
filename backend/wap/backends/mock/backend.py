@@ -49,7 +49,7 @@ class MockBackend:
         self._clock = clock
         self._started = clock()
         self._lock = threading.RLock()
-        self._rng = random.Random(profile.clients.seed)  # noqa: S311  # nosec B311 - simulation, not security
+        self._rng = random.Random(profile.clients.seed)  # noqa: S311  # simulation, not security  # nosec B311
         self._running: DesiredState | None = None
         self._previous: DesiredState | None = None
         self._failed = False
