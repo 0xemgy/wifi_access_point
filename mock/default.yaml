@@ -1,0 +1,76 @@
+# Default simulated hardware: one capable dual-band radio and one limited Intel-like radio.
+# Values are modelled after typical `iw list` output; they are NOT measurements of real cards.
+name: Default demo hardware
+description: >
+  Radio A behaves like a MediaTek MT7916-class card (8 SSIDs, 2.4/5 GHz, DFS, WPA3, ACS).
+  Radio B behaves like an Intel AX210-class card (1 SSID, AP mode only on 2.4 GHz, no WPA3).
+regulatory:
+  country: DE
+  dfs_region: ETSI
+system:
+  hostname: wap-sim
+  os_name: Alpine Linux 3.23 (simulated)
+  kernel: 6.8.12-pve (simulated)
+  hostapd_version: 2.11 (simulated)
+dfs_cac_seconds: 60
+
+radios:
+  - mac: "02:00:00:aa:00:00"
+    phy: phy0
+    model: MediaTek MT7916 (simulated)
+    driver: mt7915e
+    ap: true
+    max_ap_interfaces: 8
+    acs: true
+    dfs: true
+    wpa3: true
+    tx_power: { settable: true, min_dbm: 1, max_dbm: 23 }
+    bands:
+      - band: 2g
+        widths: [20, 40]
+        standards: [n, ax]
+        channels:
+          - { range: "1-13", max_power_dbm: 20 }
+          - { range: "14", flags: [disabled] }
+      - band: 5g
+        widths: [20, 40, 80]
+        standards: [n, ac, ax]
+        channels:
+          - { range: "36-48", max_power_dbm: 23 }
+          - { range: "52-64", flags: [radar], max_power_dbm: 20 }
+          - { range: "100-140", flags: [radar], max_power_dbm: 27 }
+          - { range: "149-165", flags: [disabled] }
+
+  - mac: "02:00:00:bb:00:00"
+    phy: phy1
+    model: Intel Wi-Fi 6 AX210 (simulated)
+    driver: iwlwifi
+    ap: true
+    max_ap_interfaces: 1
+    acs: false
+    dfs: false
+    wpa3: false
+    tx_power: { settable: false }
+    bands:
+      - band: 2g
+        widths: [20]
+        standards: [n]
+        channels:
+          - { range: "1-13", max_power_dbm: 20 }
+      - band: 5g
+        widths: [20]
+        standards: [n, ac]
+        channels:
+          - { range: "36-64", flags: [no_ir], max_power_dbm: 23 }
+          - { range: "100-140", flags: [no_ir, radar], max_power_dbm: 27 }
+
+uplinks:
+  - { name: eth0, mac: "bc:24:11:00:00:01", addresses: ["192.168.1.50/24"], management: true }
+  - { name: eth1, mac: "bc:24:11:00:00:02" }
+  - { name: eth2, mac: "bc:24:11:00:00:03" }
+
+clients:
+  seed: 42
+  min_per_ssid: 0
+  max_per_ssid: 5
+  churn: 0.05

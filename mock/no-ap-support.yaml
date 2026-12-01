@@ -1,0 +1,16 @@
+# A radio whose driver does not support AP mode at all.
+name: No AP support
+description: Radio without access point mode (e.g. some USB/laptop chipsets).
+regulatory: { country: "00" }
+radios:
+  - mac: "02:00:00:dd:00:00"
+    phy: phy0
+    model: Generic client-only adapter (simulated)
+    driver: unknown
+    ap: false
+    max_ap_interfaces: 0
+    bands:
+      - band: 2g
+        channels: ["1-11"]
+uplinks:
+  - { name: eth0, addresses: ["192.168.0.5/24"], management: true }

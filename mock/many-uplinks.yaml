@@ -1,0 +1,42 @@
+# Two separate radios (one per band, like two Atheros cards) and many network connections.
+name: Two radios, many networks
+description: ath9k-class 2.4 GHz radio and ath10k-class 5 GHz radio, six uplinks.
+regulatory: { country: DE, dfs_region: ETSI }
+radios:
+  - mac: "02:00:00:01:00:00"
+    phy: phy0
+    model: Qualcomm Atheros AR9462 (simulated)
+    driver: ath9k
+    max_ap_interfaces: 8
+    acs: true
+    wpa3: true
+    tx_power: { settable: true, min_dbm: 0, max_dbm: 20 }
+    bands:
+      - band: 2g
+        widths: [20, 40]
+        channels: ["1-13"]
+  - mac: "02:00:00:02:00:00"
+    phy: phy1
+    model: Qualcomm Atheros QCA9880 (simulated)
+    driver: ath10k_pci
+    max_ap_interfaces: 8
+    acs: true
+    dfs: true
+    wpa3: true
+    tx_power: { settable: true, min_dbm: 0, max_dbm: 23 }
+    bands:
+      - band: 5g
+        widths: [20, 40, 80]
+        standards: [n, ac]
+        channels:
+          - "36-48"
+          - { range: "52-64", flags: [radar], max_power_dbm: 20 }
+          - { range: "100-140", flags: [radar], max_power_dbm: 27 }
+uplinks:
+  - { name: eth0, addresses: ["192.168.10.2/24"], management: true }
+  - { name: eth1 }
+  - { name: eth2 }
+  - { name: eth3 }
+  - { name: eth4, up: false }
+  - { name: eth5 }
+clients: { seed: 3, min_per_ssid: 1, max_per_ssid: 8, churn: 0.1 }
