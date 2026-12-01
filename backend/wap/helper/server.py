@@ -54,10 +54,8 @@ class _Handler(socketserver.BaseRequestHandler):
         sock: socket.socket = self.request
         sock.settimeout(30)
         uid = peer_uid(sock)
-        if uid is None or uid not in self.server.allowed_uids:
-            log.warning("rejected connection from uid %s", uid)
-            self._send(error("forbidden", "not allowed"))
-            return
+        # Read the (size-limited) request before answering, also from rejected peers: closing a socket
+        # with unread data resets the connection and the client would never see the error reply.
         chunks: list[bytes] = []
         size = 0
         try:
@@ -68,6 +66,10 @@ class _Handler(socketserver.BaseRequestHandler):
                 chunks.append(chunk)
                 size += len(chunk)
         except OSError:
+            return
+        if uid is None or uid not in self.server.allowed_uids:
+            log.warning("rejected connection from uid %s", uid)
+            self._send(error("forbidden", "not allowed"))  # the request is never parsed
             return
         self._send(dispatch(self.server.core, b"".join(chunks)))
 

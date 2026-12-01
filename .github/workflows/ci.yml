@@ -171,7 +171,9 @@ jobs:
 
   hwsim:
     name: Linux integration (mac80211_hwsim, real hostapd)
-    runs-on: ubuntu-latest
+    # Pinned: needs a kernel whose mac80211_hwsim module is packaged (linux-modules-extra-<kernel>).
+    # ubuntu-latest (26.04, kernel 7.0 azure) has no such package yet.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -182,8 +184,15 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            hostapd wpasupplicant iw iproute2 wireless-regdb "linux-modules-extra-$(uname -r)"
+          sudo apt-get install -y --no-install-recommends hostapd wpasupplicant iw iproute2 wireless-regdb
+          if ! modinfo mac80211_hwsim >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" || {
+              echo "mac80211_hwsim is not available for kernel $(uname -r); candidate packages:"
+              apt-cache search --names-only "$(uname -r)" | head -n 20
+              exit 1
+            }
+          fi
+          modinfo mac80211_hwsim | head -n 3
       - name: Load simulated WiFi radios
         run: |
           sudo modprobe mac80211_hwsim radios=3
