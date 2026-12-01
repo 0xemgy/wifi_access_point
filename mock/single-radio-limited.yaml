@@ -1,0 +1,22 @@
+# Only one limited radio: a single SSID, 2.4 GHz only, fixed TX power.
+name: Single limited radio
+description: One Intel AX200-class radio (1 SSID, AP only on 2.4 GHz, no ACS/DFS/WPA3).
+regulatory: { country: DE, dfs_region: ETSI }
+radios:
+  - mac: "02:00:00:cc:00:00"
+    phy: phy0
+    model: Intel Wi-Fi 6 AX200 (simulated)
+    driver: iwlwifi
+    max_ap_interfaces: 1
+    bands:
+      - band: 2g
+        widths: [20]
+        channels: ["1-13"]
+      - band: 5g
+        widths: [20]
+        channels:
+          - { range: "36-64", flags: [no_ir] }
+uplinks:
+  - { name: eth0, addresses: ["10.0.0.20/24"], management: true }
+  - { name: eth1 }
+clients: { seed: 7, min_per_ssid: 1, max_per_ssid: 3 }

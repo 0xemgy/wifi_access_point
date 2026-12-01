@@ -1,0 +1,59 @@
+# Development guide
+
+Everything runs on Windows (or any OS) in **mock mode**: simulated radios, uplinks and clients, no system changes.
+
+## Backend
+
+Requirements: Python 3.12+.
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[dev]"     # Linux/macOS: .venv/bin/...
+
+# run the API in mock mode on http://127.0.0.1:8443 (login: admin / admin)
+.\.venv\Scripts\wap-web
+# API documentation (mock mode only): http://127.0.0.1:8443/api/docs
+```
+
+Useful environment variables (all settings: [backend/wap/settings.py](../backend/wap/settings.py)):
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `WAP_MODE` | `mock` or `linux` | `mock` |
+| `WAP_DATA_DIR` | database, secret key | `./var` |
+| `WAP_MOCK_PROFILE` | simulated hardware profile | `mock/default.yaml` |
+| `WAP_PORT` / `WAP_HOST` | listen address | `8443` / `127.0.0.1` |
+| `WAP_CONFIG` | TOML config file | `/etc/wap/wap.toml` |
+
+Simulated hardware profiles live in [mock/](../mock/). In mock mode, faults can be injected via
+`PUT /api/v1/mock/faults` (e.g. `{"fail_apply_count": 1}`) to try out rollback.
+
+### Checks
+
+```powershell
+.\.venv\Scripts\pytest                 # tests (mock hardware only)
+.\.venv\Scripts\ruff check wap tests   # lint
+.\.venv\Scripts\ruff format wap tests  # format
+.\.venv\Scripts\mypy wap               # types
+.\.venv\Scripts\bandit -q -r wap       # security lint
+```
+
+### Database migrations
+
+Schema changes need an Alembic migration:
+
+```powershell
+.\.venv\Scripts\alembic -c wap/migrations/alembic.ini revision --autogenerate -m "describe change"
+```
+
+## Code map
+
+| Path | Content |
+|---|---|
+| `wap/core/` | stdlib-only: data types, validation against hardware capabilities, hostapd config rendering (shared with the privileged helper) |
+| `wap/backends/` | `WifiBackend` interface, `mock/` simulation, `linux/` (phase 4) |
+| `wap/services/` | config workflow (apply/rollback/revisions), auth, backup, clients, audit, hardware inventory |
+| `wap/api/` | FastAPI routers and schemas |
+| `wap/db/`, `wap/migrations/` | SQLAlchemy models, Alembic migrations |
+| `wap/security/` | Argon2id passwords, encryption, log redaction |
