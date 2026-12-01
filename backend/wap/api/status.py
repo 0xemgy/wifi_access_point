@@ -46,8 +46,9 @@ def wifi_state(ctx: AppContext, db: OrmSession) -> dict[str, Any]:
 
 
 @router.get("/healthz")
-def healthz() -> dict[str, bool]:
-    return {"ok": True}
+def healthz(ctx: Ctx) -> dict[str, bool]:
+    """Public. `simulated` lets the login page show the mock-mode warning before anyone logs in."""
+    return {"ok": True, "simulated": ctx.settings.is_mock}
 
 
 @router.get("/status")
