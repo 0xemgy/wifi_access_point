@@ -1,12 +1,12 @@
 # Test report
 
-Generated 2026-12-01 10:54 UTC for commit `ab30629641a0` ([CI run](https://github.com/0xemgy/wifi_access_point/actions/runs/46608817334)).
+Generated 2026-12-01 11:02 UTC for commit `f27cb255aab8` ([CI run](https://github.com/0xemgy/wifi_access_point/actions/runs/46631723568)).
 
 > **Not verified on real WiFi hardware.** All results below come from simulated hardware: mock profiles,
 > a simulated Linux system, or Linux kernel radios simulated by `mac80211_hwsim`. No test ran on a real WiFi
 > card or in a real Proxmox LXC container. See [Not hardware-verified](#not-hardware-verified).
 
-**Overall: 680 tests, 679 passed, 0 failed, 1 skipped.**
+**Overall: 904 tests, 899 passed, 0 failed, 5 skipped.**
 
 ## Verification levels
 
@@ -21,15 +21,15 @@ Generated 2026-12-01 10:54 UTC for commit `ab30629641a0` ([CI run](https://githu
 
 | Suite | Level | Tests | Passed | Failed | Skipped | Time |
 |---|---|---:|---:|---:|---:|---:|
-| Backend: unit, API, helper logic (Ubuntu, Python 3.12) | mock | 207 | 207 | 0 | 0 | 16 s |
-| Backend: unit, API, helper logic (Ubuntu, Python 3.13) | mock | 207 | 207 | 0 | 0 | 15 s |
-| Backend: unit, API, helper logic (Alpine container) | mock | 207 | 207 | 0 | 0 | 9 s |
-| Backend: unit, API, helper logic (Windows) | mock | – | – | – | – | not run |
+| Backend: unit, API, helper logic (Ubuntu, Python 3.12) | mock | 211 | 211 | 0 | 0 | 12 s |
+| Backend: unit, API, helper logic (Ubuntu, Python 3.13) | mock | 211 | 211 | 0 | 0 | 10 s |
+| Backend: unit, API, helper logic (Alpine container) | mock | 211 | 211 | 0 | 0 | 8 s |
+| Backend: unit, API, helper logic (Windows) | mock | 211 | 207 | 0 | 4 | 13 s |
 | Frontend: unit and component tests (Vitest) | mock | 29 | 29 | 0 | 0 | 1 s |
 | End-to-end: browser against the app in mock mode (Playwright) | mock | 7 | 7 | 0 | 0 | 7 s |
-| Linux integration: helper + real hostapd on mac80211_hwsim radios | hwsim | 9 | 8 | 0 | 1 | 7 s |
-| System: installer + services in an Alpine container, hwsim radio | system | 7 | 7 | 0 | 0 | 61 s |
-| System: installer + services in a Debian container, hwsim radio | system | 7 | 7 | 0 | 0 | 223 s |
+| Linux integration: helper + real hostapd on mac80211_hwsim radios | hwsim | 10 | 9 | 0 | 1 | 7 s |
+| System: installer + services in an Alpine container, hwsim radio | system | 7 | 7 | 0 | 0 | 66 s |
+| System: installer + services in a Debian container, hwsim radio | system | 7 | 7 | 0 | 0 | 227 s |
 
 Not in JUnit form: static checks (ruff, mypy, bandit, pip-audit, ESLint, TypeScript, npm audit, shellcheck,
 `systemd-analyze verify`) run in the same CI pipeline and must pass for it to be green.
@@ -70,6 +70,10 @@ Not in JUnit form: static checks (ruff, mypy, bandit, pip-audit, ESLint, TypeScr
 
 ## Skipped tests
 
+- `junit-backend-windows`: tests.test_helper_core::test_state_file_is_private – POSIX permissions
+- `junit-backend-windows`: tests.test_helper_server::test_round_trip_over_socket – Unix sockets + SO_PEERCRED
+- `junit-backend-windows`: tests.test_helper_server::test_rejects_other_users – Unix sockets + SO_PEERCRED
+- `junit-backend-windows`: tests.test_helper_server::test_garbage_does_not_kill_the_server – Unix sockets + SO_PEERCRED
 - `junit-hwsim`: tests.integration.test_hwsim::test_automatic_channel_selection – ACS not detected for this radio
 
 (Tests that need Linux, root or hwsim are skipped on Windows and run in the Linux jobs instead.)
