@@ -32,9 +32,9 @@ Simulated hardware profiles live in [mock/](../mock/). In mock mode, faults can 
 ### Checks
 
 ```powershell
-.\.venv\Scripts\pytest                 # tests (mock hardware only)
-.\.venv\Scripts\ruff check wap tests   # lint
-.\.venv\Scripts\ruff format wap tests  # format
+.\.venv\Scripts\pytest                 # tests: mock hardware + helper on a simulated Linux system
+.\.venv\Scripts\ruff check wap tests ..\tests\integration   # lint
+.\.venv\Scripts\ruff format wap tests ..\tests\integration  # format
 .\.venv\Scripts\mypy wap               # types
 .\.venv\Scripts\bandit -q -r wap       # security lint
 ```
@@ -78,12 +78,34 @@ $env:E2E_PYTHON = "..\..\backend\.venv\Scripts\python.exe"
 npx playwright test
 ```
 
+## Linux backend and helper
+
+In production (`WAP_MODE=linux`) the web app talks to the root daemon `wap-helper` over `/run/wap/helper.sock`;
+only the helper runs `ip`, `iw` and `hostapd`. Details: [architecture §3](architecture.md#linux-implementation-phase-4).
+
+How it is tested without WiFi hardware:
+
+| Level | Where | What |
+|---|---|---|
+| Simulated Linux system | every OS (`pytest`) | `backend/tests/helper_fakes.py` simulates `ip`/`iw` state and hostapd processes; tests cover apply, rollback, failures, address moves, watchdog, and the whole web app on top of the helper |
+| Parsers | every OS | recorded-style `iw` output for hwsim, a MediaTek-like, an Intel-like and a non-AP card in `backend/tests/fixtures/helper/` |
+| Real Unix socket | Linux CI | `backend/tests/test_helper_server.py`: peer-UID check, framing, garbage input |
+| `mac80211_hwsim` | Linux CI, as root | [tests/integration/](../tests/integration/): real hostapd on simulated kernel radios, multi-SSID, bridges, WPA2 and WPA3 clients, rollback, watchdog, ACS |
+
+The hwsim tests need root and change the network configuration of the machine (they create network namespaces,
+veth pairs and bridges), so they only run in the CI job `hwsim` or a throwaway Linux VM:
+
+```sh
+sudo modprobe mac80211_hwsim radios=3 && sudo iw reg set DE
+sudo WAP_HWSIM=1 backend/.venv/bin/python -m pytest tests/integration -v
+```
 ## Code map
 
 | Path | Content |
 |---|---|
 | `wap/core/` | stdlib-only: data types, validation against hardware capabilities, hostapd config rendering (shared with the privileged helper) |
-| `wap/backends/` | `WifiBackend` interface, `mock/` simulation, `linux/` (phase 4) |
+| `wap/backends/` | `WifiBackend` interface, `mock/` simulation, `linux/` client for the helper |
+| `wap/helper/` | privileged `wap-helper` daemon (root, stdlib + `wap.core` only): socket server, operation allowlist, `iw`/`ip` parsers, hostapd supervision, bridges |
 | `wap/services/` | config workflow (apply/rollback/revisions), auth, backup, clients, audit, hardware inventory |
 | `wap/api/` | FastAPI routers and schemas |
 | `wap/db/`, `wap/migrations/` | SQLAlchemy models, Alembic migrations |

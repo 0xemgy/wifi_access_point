@@ -1,0 +1,26 @@
+phy#1
+	Unnamed/non-netdev interface
+		wdev 0x100000002
+		addr 02:00:00:00:01:00
+		type P2P-device
+	Interface wlan1
+		ifindex 5
+		wdev 0x100000001
+		addr 02:00:00:00:01:00
+		type managed
+		txpower 20.00 dBm
+phy#0
+	Interface wap0_1
+		ifindex 9
+		wdev 0x3
+		addr 02:00:00:00:00:01
+		ssid IoT
+		type AP
+	Interface wap0
+		ifindex 4
+		wdev 0x1
+		addr 02:00:00:00:00:00
+		ssid Home
+		type AP
+		channel 6 (2437 MHz), width: 20 MHz, center1: 2437 MHz
+		txpower 20.00 dBm

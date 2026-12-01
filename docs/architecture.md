@@ -94,10 +94,10 @@ Two options, both documented in `proxmox/`:
 **VM alternative:** if LXC passthrough proves unreliable, the same app runs unchanged in a small VM with the PCIe card
 passed through (requires IOMMU). Only the Proxmox-side documentation differs. *(Decision pending with the colleague.)*
 
-**Inside the container:** the helper writes one hostapd config per radio. The first BSS uses the PHY's existing
-interface; additional SSIDs are `bss=` sections, for which hostapd itself creates virtual AP interfaces
-(`wlan0`, `wlan0-1`, `wlan0-2`, …). BSSIDs are derived from the card's MAC address by hostapd. Unused/disabled SSIDs
-are simply not rendered.
+**Inside the container:** the helper writes one hostapd config per radio. The first BSS uses the radio's base
+interface `wap<n>` (the helper renames the PHY's existing interface, e.g. `wlan0`, or creates one); additional SSIDs
+are `bss=` sections, for which hostapd itself creates virtual AP interfaces (`wap0_1`, `wap0_2`, …). BSSIDs are
+derived from the card's MAC address by hostapd. Unused/disabled SSIDs are simply not rendered.
 
 Radios are identified by their **permanent MAC address**, not by `phyN` name, because PHY numbering changes when a
 device is moved between namespaces or the driver reloads.
@@ -107,7 +107,7 @@ device is moved between namespaces or the driver reloads.
 For every uplink used by at least one enabled SSID, the helper ensures a local bridge exists inside the container:
 
 ```
-br-eth1  =  eth1 (veth to host vmbr1)  +  wlan0-1 (SSID "IoT")  +  wlan1 (SSID "SmartHome")
+br-eth1  =  eth1 (veth to host vmbr1)  +  wap0_1 (SSID "IoT")  +  wap1 (SSID "SmartHome")
 ```
 
 hostapd adds each BSS interface to its bridge via the `bridge=` option. Several SSIDs (even on different radios) can
@@ -213,8 +213,8 @@ flowchart TB
       HA1[hostapd radio A]
       BR0[br-eth0] --- eth0
       BR1[br-eth1] --- eth1
-      HA1 -- "wlan0 SSID Private" --> BR0
-      HA1 -- "wlan0-1 SSID IoT" --> BR1
+      HA1 -- "wap0 SSID Private" --> BR0
+      HA1 -- "wap0_1 SSID IoT" --> BR1
       WEB <--> HELP
       HELP --> HA1
     end
@@ -253,6 +253,33 @@ Note: the management IP is configured on the bridge (`br-eth0`) once `eth0` is b
 
 hostapd is queried through its **control socket** (same protocol as `hostapd_cli`: `STATUS`, `ALL_STA`), avoiding
 subprocess parsing. `iw dev <if> station dump` serves as fallback/supplement for signal values.
+
+### Linux implementation (phase 4)
+
+| Part | Module | Notes |
+|---|---|---|
+| Wire format | `core/wire.py` | Dataclasses ⇄ JSON; decoding is strict (unknown keys, wrong types and values outside a `Literal` are rejected). |
+| Socket server | `helper/server.py` | One JSON request per connection; peer UID via `SO_PEERCRED` (root + user `wap`); socket `0660 root:wap`. Linux only. |
+| Allowlist | `helper/ops.py` | `ping` plus exactly the `WifiBackend` methods; request size limit; internal errors are logged, never echoed. |
+| Operations | `helper/core.py` | Detection, apply/rollback, runtime. Re-validates with `validate_state` against **freshly detected** capabilities. |
+| Parsers | `helper/parsers.py` | `iw list`/`iw dev`/`iw reg get`, `ip -j`, hostapd control replies. Pure functions, fixture-tested. |
+| hostapd | `helper/hostapd.py` | One foreground process per radio; readiness via control socket (`ENABLED`, or `DFS` = radar check running); watchdog restarts a crashed hostapd at most 3× in 10 min, then reports the radio as failed. Passphrases are masked in hostapd output before it is logged or returned. |
+| Bridges | `helper/network.py` | `br-<uplink>` with the uplink's MAC; global addresses and non-kernel routes move from the uplink to the bridge and back (R4). |
+| Commands | `helper/tools.py` | Only `ip`, `iw`, `hostapd`, from fixed system directories, argv lists, no shell, fixed environment. |
+| Client | `backends/linux/` | `LinuxBackend`: one socket request per method; maps helper errors to `ApplyError`/`BackendError`. |
+
+Capability detection from `iw list`: AP mode and SSID limit from *supported interface modes* and *valid interface
+combinations* (capped at 16); bands, channel flags and power limits from *Frequencies* (2.4/5 GHz only); widths from
+HT40/VHT capabilities; DFS from *radar detect widths*; WPA3 from the BIP-CMAC cipher plus AP authentication-frame
+support; ACS from channel busy times in `iw dev <if> survey dump`. The radio ID is the permanent MAC from
+`/sys/class/ieee80211/<phy>/macaddress`. See risk R9.
+
+Apply on Linux: validate → stop radios whose rendered config changed or that are no longer wanted → create/remove
+bridges → write configs (`/run/wap/conf/*.conf`, mode 0600) → start hostapd → wait for readiness (30 s, 90 s with
+ACS) → set TX power with `iw` (no restart needed). Unchanged radios keep running. The last applied state is kept in
+memory for `rollback` and in `/run/wap/state.json` (0600, tmpfs) so a restarted helper restores it. If hostapd fails
+with "Failed to set country code" (unprivileged container), the helper retries once without `country_code`; on a DFS
+channel this is impossible and reported as an error.
 
 ### Apply state machine
 
@@ -512,12 +539,13 @@ holds the cross-cutting suites.
 |---|---|---|---|
 | R1 | Colleague's card cannot do (multi-SSID / 5 GHz) AP mode | Feature set severely limited | Get `iw list` early; capability-driven UI; card recommendations in docs |
 | R2 | Moving the wiphy into LXC fails or is unstable (e.g. after host reboot / driver reload) | No WiFi in container | Hookscript fallback; VM passthrough alternative documented |
-| R3 | Some nl80211/hostapd operations need more privileges in an unprivileged container | hostapd fails to start | Diagnose with colleague; fallback privileged container (documented trade-off) or VM |
+| R3 | Some nl80211/hostapd operations need more privileges in an unprivileged container | hostapd fails to start | Known case handled: if the kernel rejects hostapd's country code, the helper retries without it (host regulatory domain applies; DFS then unavailable). Others: diagnose with colleague; fallback privileged container (documented trade-off) or VM |
 | R4 | Moving the management IP from `eth0` to `br-eth0` conflicts with Proxmox-managed network config | Lose admin access | Recommendation: keep management on an uplink without SSID, or let the helper handle it with automatic rollback; tested in hwsim CI |
 | R5 | Regulatory domain on host is "world" (00) → few channels, low power | Poor 5 GHz | Documented host setting; UI shows current regdomain prominently |
 | R6 | `mac80211_hwsim` unavailable on GitHub runners | Fewer Linux integration tests | Then run only parsers/renderer tests on Linux and state this in the report |
 | R7 | DFS CAC delays (up to 10 min) look like a failed apply | False rollbacks | Recognise hostapd `DFS` state, extend timeout, show "radar check running" |
 | R8 | No real-hardware feedback loop | Bugs found late | Deployment checklist + `wap-admin diagnose` command producing a redacted diagnostics bundle for the colleague to send back |
+| R9 | Capability detection relies on heuristics over `iw list` text (ACS via survey data, WPA3 via BIP cipher + AP auth frames, DFS via radar detect widths, TX power for mac80211 drivers) | Option offered that the card cannot do, or hidden although possible | Parsers are fixture-tested for several card types; refine with the colleague's `iw list`; apply still fails safely with rollback |
 
 **Assumptions:** x86_64 Proxmox VE 8/9 host; one admin user; IPv4/IPv6 handled by existing infrastructure; the
 WiFi card is used exclusively by this container; English UI acceptable.

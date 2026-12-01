@@ -4,8 +4,10 @@ Web application to manage a Linux multi-SSID WiFi access point (`hostapd`) runni
 Each SSID is bridged to a network connection provided by Proxmox. DHCP, DNS, routing and firewalling stay with the
 existing network infrastructure.
 
-**Status:** backend core (phase 2) and web interface (phase 3) implemented and tested against **simulated hardware
-only**. Linux hardware backend and installer follow. Nothing has been verified on real WiFi hardware yet.
+**Status:** backend core (phase 2), web interface (phase 3) and the Linux WiFi backend with its privileged helper
+(phase 4) are implemented. They are tested against **simulated hardware**: mock profiles on any OS, and in CI against
+kernel-simulated radios (`mac80211_hwsim`) with real hostapd and a real WiFi client. The installer follows.
+**Nothing has been verified on real WiFi hardware or in a Proxmox container yet.**
 
 - Architecture: [docs/architecture.md](docs/architecture.md)
 - Development (run in mock mode, tests): [docs/development.md](docs/development.md)

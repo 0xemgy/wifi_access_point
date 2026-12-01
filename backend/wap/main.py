@@ -42,7 +42,7 @@ def build_backend(settings: Settings) -> WifiBackend:
         return MockBackend(load_profile(settings.mock_profile))
     from wap.backends.linux import LinuxBackend
 
-    return LinuxBackend(settings)  # type: ignore[return-value]  # stub until phase 4
+    return LinuxBackend(settings)
 
 
 def create_app(settings: Settings | None = None, backend: WifiBackend | None = None) -> FastAPI:

@@ -1,0 +1,42 @@
+Wiphy phy0
+	wiphy index: 0
+	Supported Ciphers:
+		* CCMP-128 (00-0f-ac:4)
+		* CMAC (00-0f-ac:6)
+	Supported interface modes:
+		  * managed
+		  * AP
+		  * monitor
+		  * P2P-client
+		  * P2P-GO
+		  * P2P-device
+	Band 1:
+		Capabilities: 0x19ef
+			HT20/HT40
+		Frequencies:
+			* 2412.0 MHz [1] (22.0 dBm)
+			* 2437.0 MHz [6] (22.0 dBm)
+			* 2462.0 MHz [11] (22.0 dBm)
+			* 2467.0 MHz [12] (22.0 dBm) (no IR)
+			* 2472.0 MHz [13] (22.0 dBm) (no IR)
+	Band 2:
+		Capabilities: 0x19ef
+			HT20/HT40
+		VHT Capabilities (0x039071f6):
+			Max MPDU length: 11454
+		Frequencies:
+			* 5180.0 MHz [36] (22.0 dBm) (no IR)
+			* 5200.0 MHz [40] (22.0 dBm) (no IR)
+			* 5260.0 MHz [52] (22.0 dBm) (no IR, radar detection)
+	Supported commands:
+		  * new_interface
+		  * set_wiphy
+	valid interface combinations:
+		  * #{ managed } <= 1, #{ AP, P2P-client, P2P-GO } <= 1, #{ P2P-device } <= 1,
+		    total <= 3, #channels <= 2
+	Supported TX frame types:
+		  * managed: 0x00 0x10 0x20 0x30 0x40 0x50 0x60 0x70 0x80 0x90 0xa0 0xb0 0xc0 0xd0 0xe0 0xf0
+		  * AP: 0x00 0x10 0x20 0x30 0x40 0x50 0x60 0x70 0x80 0x90 0xa0 0xb0 0xc0 0xd0 0xe0 0xf0
+	Supported RX frame types:
+		  * managed: 0x40 0xb0 0xd0
+		  * AP: 0x00 0x20 0x40 0xa0 0xb0 0xc0 0xd0

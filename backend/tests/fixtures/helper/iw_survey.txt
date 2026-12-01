@@ -1,0 +1,8 @@
+Survey data from wap0
+	frequency:			2412 MHz [in use]
+	noise:				-92 dBm
+	channel active time:		48 ms
+	channel busy time:		12 ms
+Survey data from wap0
+	frequency:			2417 MHz
+	noise:				-92 dBm
