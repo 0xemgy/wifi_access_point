@@ -42,7 +42,7 @@ jobs:
       - name: Security scan (bandit)
         run: bandit -q -r wap
       - name: Dependency audit (pip-audit)
-        run: pip-audit --skip-editable --progress-spinner off
+        run: pip-audit --skip-editable --progress-spinner off --timeout 60
       - name: Tests (mock hardware only)
         run: >
           pytest --junitxml=test-results/junit-backend-py${{ matrix.python }}.xml

@@ -13,7 +13,7 @@ export default defineConfig({
   testDir: "./specs",
   fullyParallel: false,
   workers: 1,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0, // tests build on each other (serial); a retry would start from a modified state
   timeout: 60_000,
   reporter: [
     ["list"],

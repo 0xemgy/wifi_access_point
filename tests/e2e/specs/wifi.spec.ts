@@ -33,7 +33,8 @@ test("create a network, apply it and see clients", async ({ page }) => {
   await expect(page.getByText("WiFi active")).toBeVisible();
 
   await nav(page, "Connected Clients").click();
-  await page.getByLabel("Network").selectOption({ label: "E2E-Home" });
+  await expect(page.getByRole("heading", { name: "Connected Clients" })).toBeVisible();
+  await page.getByLabel("Network", { exact: true }).selectOption({ label: "E2E-Home" });
   await expect(page.getByRole("table")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("cell", { name: "E2E-Home" }).first()).toBeVisible();
 });
