@@ -28,7 +28,7 @@ APP_WHEEL=$(find "$OUT/wheels" -name 'wap-*.whl' | head -n 1)
 
 echo "==> downloading dependency wheels"
 for py in 3.12 3.13 3.14; do
-	for platform in "manylinux_2_28_x86_64 manylinux2014_x86_64" "musllinux_1_2_x86_64"; do
+	for platform in "manylinux_2_28_x86_64 manylinux_2_17_x86_64 manylinux2014_x86_64" "musllinux_1_2_x86_64 musllinux_1_1_x86_64"; do
 		args=()
 		for p in $platform; do args+=(--platform "$p"); done
 		$PYTHON -m pip download --quiet --only-binary=:all: --implementation cp --python-version "$py" \
