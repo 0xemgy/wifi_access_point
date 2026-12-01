@@ -121,11 +121,19 @@ class Container:
         sh("ip", "link", "set", "wapsysh", "up")
         dexec("ip", "link", "set", "wapsys", "name", "eth1")
         dexec("ip", "link", "set", "eth1", "up")
-        phy = next(
-            p.name
-            for p in Path("/sys/class/ieee80211").iterdir()
-            if (p / "macaddress").read_text().strip() == self.ap_phy_mac
-        )
+
+        def find_phy() -> str | None:
+            return next(
+                (
+                    p.name
+                    for p in Path("/sys/class/ieee80211").iterdir()
+                    if (p / "macaddress").read_text().strip() == self.ap_phy_mac
+                ),
+                None,
+            )
+
+        # After a container stop the kernel returns the phy asynchronously (namespace cleanup).
+        phy = wait_for(find_phy, 60, "the WiFi phy to return to the host", interval=1)
         sh("iw", "phy", phy, "set", "netns", pid)
 
 
