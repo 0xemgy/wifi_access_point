@@ -123,7 +123,7 @@ Reassigning an SSID to another uplink = config change → validate → apply (re
 | Max. number of AP interfaces per radio | `iw list` → *valid interface combinations* (e.g. `#{ AP } <= 8`) | Validation error; UI shows "x of y SSIDs used". |
 | All SSIDs on a radio share one channel/band | Physics/driver (`#channels <= 1`) | Model D1: channel is a radio property. |
 | A single-radio dual-band card can serve only one band at a time | Hardware | Radio has *one* band setting; true simultaneous 2.4+5 GHz needs two PHYs (two cards or a dual-PHY card). |
-| AP mode not supported at all / only on some bands | `iw list` → supported interface modes, frequency flags `no IR` | Radio shown as "not usable as AP" / band hidden. Typical for Intel AX2xx/BE2xx on 5 GHz. |
+| AP mode not supported at all / only on some bands | `iw list` → supported interface modes, frequency flags `no IR` | Radio shown as "not usable as AP" / band hidden. Typical for Intel AX2xx/BE2xx on most 5 GHz channels. |
 | DFS channels (5 GHz, 52–144) | Regulatory `radar detection` flag | Only offered if driver supports DFS; UI warns about 1–10 min CAC wait before the AP goes live. |
 | Auto channel selection | Needs driver survey support (`hostapd channel=acs_survey`) | Offered only if capability detected; else manual channel only. |
 | Max. TX power | Regulatory limit per channel + driver | Slider bounded by reported limit; "auto" (driver default) is the default. |
@@ -170,9 +170,9 @@ flowchart TB
   `rollback()`, `service_status()`, `system_info()`.
 - `MockBackend` loads a **hardware profile** from `mock/` (YAML) and keeps all state in memory. Profiles shipped:
   - `default.yaml`: two radios: a capable dual-band MediaTek-like radio (8 APs, 2.4/5 GHz, DFS, WPA3, ACS) and a
-    limited Intel-like radio (1 AP, 2.4 GHz only, no WPA3); three uplinks.
+    limited radio (1 AP, 2.4 GHz only, no WPA3); three uplinks.
   - `single-radio-limited.yaml`, `no-ap-support.yaml`, `many-uplinks.yaml` for limitation tests.
-  - Later: a profile generated from the colleague's real `iw list` output.
+  - `intel-ax210.yaml`: matches the real `iw list` output of the colleague's card (checked by a test).
 - Simulated clients appear on enabled SSIDs with drifting RSSI, connect/disconnect randomly (seeded for tests).
 - **Fault injection** (via profile or a mock-only API endpoint): failing apply, hostapd crash, uplink disappearing.
   This makes rollback testable.
@@ -545,7 +545,7 @@ holds the cross-cutting suites.
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R1 | Colleague's card cannot do (multi-SSID / 5 GHz) AP mode | Feature set severely limited | Get `iw list` early; capability-driven UI; card recommendations in docs |
+| R1 | Colleague's card cannot do (multi-SSID / 5 GHz) AP mode | Feature set severely limited. **Occurred:** the Intel AX210 reports 1 SSID and AP mode only on 2.4 GHz and channels 149-173 | Other card, or accept one SSID; capability-driven UI; card recommendations in docs |
 | R2 | Moving the wiphy into LXC fails or is unstable (e.g. after host reboot / driver reload) | No WiFi in container | Hookscript fallback; VM passthrough alternative documented |
 | R3 | Some nl80211/hostapd operations need more privileges in an unprivileged container | hostapd fails to start | Known case handled: if the kernel rejects hostapd's country code, the helper retries without it (host regulatory domain applies; DFS then unavailable). Others: diagnose with colleague; fallback privileged container (documented trade-off) or VM |
 | R4 | Moving the management IP from `eth0` to `br-eth0` conflicts with Proxmox-managed network config | Lose admin access | Recommendation: keep management on an uplink without SSID, or let the helper handle it with automatic rollback; tested in hwsim CI |
@@ -564,7 +564,7 @@ WiFi card is used exclusively by this container; English UI acceptable.
 | # | Question | For whom | Default if unanswered |
 |---|---|---|---|
 | O1 | LXC container or VM with PCIe passthrough? | Colleague | LXC primary, VM documented |
-| O2 | WiFi card model + `lspci -nnk`, `iw list`, `iw reg get` from the host | Colleague | Generic mock profiles |
+| O2 | Card is an Intel AX210 on Proxmox VE 9.3.1, `iw list` received; still open: `lspci -nnk`, `iw reg get`, and whether one SSID is enough or another card is used | Colleague | One SSID with the AX210 |
 | O3 | UI language: English, German, or both? | User/colleague | English |
 | O4 | Should the admin be able to *reveal* a stored WiFi passphrase (with password re-entry, audited) and show a QR code for guests? | Colleague | No reveal, no QR |
 | O5 | Per-SSID extras: hidden SSID, client isolation within an SSID (`ap_isolate`), max clients? | Colleague | Hidden SSID only |

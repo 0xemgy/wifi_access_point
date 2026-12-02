@@ -1,9 +1,9 @@
-# Default simulated hardware: one capable dual-band radio and one limited Intel-like radio.
+# Default simulated hardware: one capable dual-band radio and one limited radio.
 # Values are modelled after typical `iw list` output; they are NOT measurements of real cards.
 name: Default demo hardware
 description: >
   Radio A behaves like a MediaTek MT7916-class card (8 SSIDs, 2.4/5 GHz, DFS, WPA3, ACS).
-  Radio B behaves like an Intel AX210-class card (1 SSID, AP mode only on 2.4 GHz, no WPA3).
+  Radio B is a limited client card (1 SSID, AP mode only on 2.4 GHz, no WPA3).
 regulatory:
   country: DE
   dfs_region: ETSI
@@ -43,7 +43,7 @@ radios:
 
   - mac: "02:00:00:bb:00:00"
     phy: phy1
-    model: Intel Wi-Fi 6 AX210 (simulated)
+    model: Limited client card (simulated)
     driver: iwlwifi
     ap: true
     max_ap_interfaces: 1
