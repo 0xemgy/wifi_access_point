@@ -25,6 +25,8 @@ Summary for administrators. Design details: [architecture.md §7](architecture.m
   them. Anyone with root access to the container can read them.
 - **Root in the container** can read the database key and therefore the stored WiFi passwords. Protect access to the
   container and to the Proxmox host accordingly.
+- **Privileged container:** root in a privileged container is root on the Proxmox host's kernel, so a compromised
+  helper endangers the host. An unprivileged container limits this.
 - **Self-signed certificate:** browsers warn until you install your own certificate (`tls_cert`/`tls_key` in
   `/etc/wap/wap.toml`).
 - **SSIDs on the management network:** devices on such an SSID can reach the web interface login page. The interface

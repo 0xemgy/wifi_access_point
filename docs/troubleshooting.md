@@ -39,6 +39,7 @@ The message under the apply bar contains the reason, often with the last hostapd
 
 | Message contains | Meaning / fix |
 |---|---|
+| `firmware did not determine a regulatory domain` | Intel cards learn the country from other WiFi networks. The card received none that announces it: check the antennas, or place it within range of another network |
 | `Failed to set country code` / note *"the regulatory domain of the Proxmox host is used"* | The container may not change the regulatory domain. The application retries without it automatically; set the country on the host ([proxmox.md](proxmox.md#2-prepare-the-host)). DFS channels need it, so choose a non-DFS channel or fix the host setting. |
 | `did not become ready within 30 s` | hostapd hangs in a start phase; look at the hostapd lines in the helper log. With automatic channel selection try a fixed channel. |
 | `hostapd exited with code 1` and the hostapd lines mention the channel or frequency | The channel is probably not allowed for AP mode under the current regulatory domain or by the driver; choose another channel. |

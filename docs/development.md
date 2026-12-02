@@ -88,7 +88,7 @@ How it is tested without WiFi hardware:
 | Level | Where | What |
 |---|---|---|
 | Simulated Linux system | every OS (`pytest`) | `backend/tests/helper_fakes.py` simulates `ip`/`iw` state and hostapd processes; tests cover apply, rollback, failures, address moves, watchdog, and the whole web app on top of the helper |
-| Parsers | every OS | recorded-style `iw` output for hwsim, a MediaTek-like, an Intel-like and a non-AP card in `backend/tests/fixtures/helper/` |
+| Parsers | every OS | recorded-style `iw` output for hwsim, a MediaTek-like, an Intel-like and a non-AP card, and real output of an Intel AX210, in `backend/tests/fixtures/helper/` |
 | Real Unix socket | Linux CI | `backend/tests/test_helper_server.py`: peer-UID check, framing, garbage input |
 | `mac80211_hwsim` | Linux CI, as root | [tests/integration/](../tests/integration/): real hostapd on simulated kernel radios, multi-SSID, bridges, WPA2 and WPA3 clients, rollback, watchdog, ACS |
 

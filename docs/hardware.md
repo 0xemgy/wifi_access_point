@@ -49,6 +49,8 @@ operation has **not** been tested. Simulated as `mock/intel-ax210.yaml`.
 | WPA3 | yes, by the detection rules below |
 | Automatic channel selection | unknown (needs a survey dump) |
 | Maximum transmit power | 22 dBm on all usable channels |
+| Regulatory domain (`iw reg get` on the host) | `00` (world), as told by the owner; full output not seen |
+| Setting the country | not possible, as told by the owner: the firmware determines it by scanning and forgets it when the interface goes down ([ADR-005](decisions.md#adr-005-ap-mode-and-regulatory-domain-before-hostapd)) |
 
 **Transmit power on channels 149-173:** Germany allows 25 mW (14 dBm) in 5725-5875 MHz
 ([Bundesnetzagentur](https://www.bundesnetzagentur.de/allgemeinzuteilungen.html?nn=666514),

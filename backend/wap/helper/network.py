@@ -3,7 +3,7 @@
 hostapd adds each BSS interface to its bridge itself (`bridge=` option). This module creates
 the bridges, adds the uplink as a port and, if the uplink carries IP addresses (management
 connection), moves addresses and routes to the bridge, and back again when the bridge is
-no longer needed (risk R4 in docs/architecture.md).
+no longer needed (risk R4 in docs/roadmap.md).
 """
 
 from __future__ import annotations
