@@ -320,10 +320,10 @@ def test_watchdog_restarts_then_gives_up(env: Env) -> None:
     env.core.apply(state(radio(bss("Home"))))
     for _ in range(3):
         env.launcher.spawned[-1].crash()
-        env.core.sup.check()
+        env.core.watchdog()
     assert len(env.launcher.spawned) == 4
     env.launcher.spawned[-1].crash()
-    env.core.sup.check()
+    env.core.watchdog()
     assert len(env.launcher.spawned) == 4
     rt = env.core.runtime()[0]
     assert rt.state == "failed" and "crashed repeatedly" in rt.message
@@ -395,3 +395,131 @@ def test_no_wifi_support_means_no_radios(env: Env) -> None:
     env.system.fail.add(("iw",))  # e.g. "nl80211 not found" in a container without WiFi
     assert env.core.capabilities() == []
     assert [r.state for r in env.core.runtime()] == []
+
+
+# --------------------------------------------------------------------------- regulatory domain at start
+
+
+def steps(env: Env) -> list[str]:
+    """Order of the calls that matter for the domain of wap0."""
+    out = []
+    for c in env.system.calls:
+        if c[:2] == ("iw", "reg") and c[2] == "set":
+            out.append("reg set")
+        elif c[0] == "iw" and c[-1] == "__ap":
+            out.append("ap mode")
+        elif c[0] == "iw" and c[-1] == "scan":
+            out.append("scan")
+        elif c[:3] == ("ip", "link", "set") and c[-1] in ("up", "down") and c[4] in ("wap0", "wlan0"):
+            out.append(c[-1])
+    return out
+
+
+def firmware(env: Env, location: str = "DE", global_country: str = "00") -> None:
+    env.system.firmware_location[0] = location
+    env.system.reg_country = global_country
+
+
+def test_firmware_domain_is_determined_before_hostapd(env: Env) -> None:
+    firmware(env)
+    env.core.apply(state(radio(bss("Home"))))
+    # down for the rename, down for the mode change, never again after the scan
+    assert steps(env) == ["down", "down", "ap mode", "up", "reg set", "scan"]
+    assert env.system.firmware_domain[0] == "DE"  # still known while hostapd runs
+    assert "country_code=DE" in env.launcher.configs[0]
+    assert env.core.runtime()[0].state == "active" and env.core.runtime()[0].message == ""
+
+
+def test_hostapd_uses_the_country_of_the_firmware(env: Env) -> None:
+    firmware(env, location="AT")
+    env.core.apply(state(radio(bss("Home"))))
+    assert "country_code=AT" in env.launcher.configs[0]
+    assert "uses country AT instead of DE" in env.core.runtime()[0].message
+    env.core.apply(state(radio(bss("Home"))))  # unchanged: no restart
+    assert len(env.launcher.spawned) == 1
+
+
+def test_no_start_without_a_firmware_domain(env: Env) -> None:
+    firmware(env, location="00")
+    with pytest.raises(HelperError, match="did not determine a regulatory domain after 3 scans") as exc:
+        env.core.apply(state(radio(bss("Home"))))
+    assert exc.value.code == "apply_failed"
+    assert steps(env).count("scan") == 3 and env.launcher.spawned == []
+
+
+def test_restart_with_changed_config_repeats_the_sequence(env: Env) -> None:
+    firmware(env)
+    env.core.apply(state(radio(bss("Home"))))
+    env.system.calls.clear()
+    env.core.apply(state(radio(bss("Home"), channel=11)))  # hostapd takes the interface down when it stops
+    assert steps(env) == ["down", "ap mode", "up", "scan"]
+    assert env.system.firmware_domain[0] == "DE"
+
+
+def test_watchdog_repeats_the_sequence(env: Env) -> None:
+    firmware(env)
+    env.core.apply(state(radio(bss("Home"))))
+    env.launcher.spawned[-1].crash()
+    env.system.calls.clear()
+    env.core.watchdog()
+    assert steps(env) == ["down", "ap mode", "up", "scan"]
+    assert len(env.launcher.spawned) == 2 and env.system.firmware_domain[0] == "DE"
+
+
+def test_channels_are_validated_after_the_scan(env: Env) -> None:
+    firmware(env)
+    real = env.system.iw_list
+    blocked = real.replace("* 2437.0 MHz [6] (20.0 dBm)", "* 2437.0 MHz [6] (20.0 dBm) (no IR)")
+    assert blocked != real
+    original = env.system.run
+
+    def run(tool, args, **kw):  # type: ignore[no-untyped-def]
+        env.system.iw_list = real if env.system.firmware_domain.get(0) else blocked
+        return original(tool, args, **kw)
+
+    env.system.run = run  # type: ignore[method-assign]
+    env.core.apply(state(radio(bss("Home"), channel=6)))  # only allowed once the domain is known
+    assert env.core.runtime()[0].state == "active"
+
+
+def test_invalid_input_is_rejected_before_touching_a_firmware_radio(env: Env) -> None:
+    firmware(env)
+    with pytest.raises(HelperError) as exc:
+        env.core.apply(state(radio(bss("Home", uplink="nope"))))
+    assert exc.value.code == "validation_failed" and env.system.changes() == []
+
+
+def test_failed_validation_keeps_the_current_state_on_rollback(env: Env) -> None:
+    env.core.apply(state(radio(bss("Old"))))
+    env.core.apply(state(radio(bss("New"))))
+    with pytest.raises(HelperError):
+        env.core.apply(state(radio(bss("Bad", uplink="nope"))))
+    env.core.rollback()
+    assert [b.ssid for b in env.core.runtime()[0].bss] == ["New"]
+
+
+def test_domain_is_determined_at_helper_start_without_saved_state(env: Env) -> None:
+    firmware(env)
+    env.core.restore()
+    assert steps(env) == ["down", "ap mode", "up", "scan"]
+
+
+def test_domain_set_by_helper_for_ordinary_cards(env: Env) -> None:
+    env.system.reg_country = "00"
+    env.core.apply(state(radio(bss("Home"))))
+    assert "reg set" in steps(env) and "scan" not in steps(env)
+    assert "country_code=DE" in env.launcher.configs[0]
+
+
+def test_unprivileged_container_starts_with_the_domain_of_the_host(env: Env) -> None:
+    env.system.reg_country, env.system.reg_set_allowed = "00", False
+    env.core.apply(state(radio(bss("Home"))))
+    assert env.core.runtime()[0].state == "active" and "scan" not in steps(env)
+
+
+def test_regulatory_shows_the_firmware_domain_of_a_single_card(env: Env) -> None:
+    firmware(env)
+    env.system.firmware_domain[0] = "AT"
+    env.system.iw_list = env.system.iw_list.split("Wiphy phy1")[0]
+    reg = env.core.regulatory()
+    assert (reg.country, reg.source) == ("AT", "firmware")

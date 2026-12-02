@@ -19,6 +19,7 @@ from wap.helper.parsers import (
     parse_iw_dev,
     parse_iw_list,
     parse_iw_reg,
+    parse_iw_reg_self_managed,
     parse_kv,
     parse_sta,
     phy_capabilities,
@@ -118,6 +119,8 @@ def test_survey_and_regulatory() -> None:
     assert parse_iw_reg(fixture("iw_reg_get.txt")) == ("DE", "ETSI")  # global domain, not the phy's
     assert parse_iw_reg("country 00: DFS-UNSET\n\t(2402 - 2472 @ 40), (6, 20)\n") == ("00", "")
     assert parse_iw_reg("") == ("00", "")
+    assert parse_iw_reg_self_managed(fixture("iw_reg_get.txt")) == {0: ("US", "FCC")}
+    assert parse_iw_reg_self_managed("global\ncountry DE: DFS-ETSI\n\nphy#1\ncountry US: DFS-FCC\n") == {}
 
 
 def test_ip_addr_json() -> None:

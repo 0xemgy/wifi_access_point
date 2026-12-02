@@ -343,6 +343,16 @@ def parse_iw_reg(text: str) -> tuple[str, str]:
     return "00", ""
 
 
+def parse_iw_reg_self_managed(text: str) -> dict[int, tuple[str, str]]:
+    """Return {phy index: (country, dfs_region)} of the cards whose firmware manages its own domain."""
+    out: dict[int, tuple[str, str]] = {}
+    for block in re.split(r"^(?=global|phy#)", text, flags=re.MULTILINE):
+        m = re.match(r"phy#(\d+) \(self-managed\)", block)
+        if m:
+            out[int(m.group(1))] = parse_iw_reg(block)
+    return out
+
+
 # --------------------------------------------------------------------------- ip -j
 
 
