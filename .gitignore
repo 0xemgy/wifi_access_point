@@ -28,6 +28,7 @@ secret.key
 # Build output
 /dist/
 /build/
+/backend/build/
 /release/
 
 # Editors / OS

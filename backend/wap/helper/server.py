@@ -107,7 +107,7 @@ def create_server(
 def _watchdog(core: HelperCore, stop: threading.Event) -> None:
     while not stop.wait(WATCHDOG_INTERVAL):
         try:
-            core.sup.check()
+            core.watchdog()
         except Exception:
             log.exception("watchdog error")
 

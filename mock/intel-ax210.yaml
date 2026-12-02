@@ -1,0 +1,36 @@
+# Modelled on the real `iw list` output of an Intel Wi-Fi 6E AX210 on Proxmox VE 9.3.1 (2026-12-02), see
+# backend/tests/fixtures/helper/iw_list_ax210.txt; a test keeps both in step. Capabilities as reported by the card,
+# NOT verified by operating it. Country 00 as told by the owner. Assumed: no ACS (needs a survey dump).
+name: Intel AX210
+description: One Intel AX210 as reported by a real card (1 SSID; 2.4 GHz or 5 GHz channels 149-173; WPA3, no DFS).
+regulatory: { country: "00" }
+radios:
+  - mac: "02:00:00:dd:00:00"
+    phy: phy0
+    model: Intel Wi-Fi 6E AX210 (simulated)
+    driver: iwlwifi
+    max_ap_interfaces: 1
+    wpa3: true
+    tx_power: { settable: true, min_dbm: 1, max_dbm: 22 }
+    bands:
+      - band: 2g
+        widths: [20, 40]
+        standards: [n, ax]
+        channels:
+          - { range: "1-13", max_power_dbm: 22 }
+          - { range: "14", flags: [disabled], max_power_dbm: 0 }
+      - band: 5g
+        widths: [20, 40, 80]
+        standards: [n, ac, ax]
+        channels:
+          - { range: "36-48", flags: [no_ir], max_power_dbm: 22 }
+          - { range: "52-64", flags: [no_ir, radar], max_power_dbm: 22 }
+          - { range: "68-96", flags: [disabled], max_power_dbm: 0 }
+          - { range: "100-140", flags: [no_ir, radar], max_power_dbm: 22 }
+          - { range: "144", flags: [disabled], max_power_dbm: 0 }
+          - { range: "149-173", max_power_dbm: 22 }
+          - { range: "177", flags: [disabled], max_power_dbm: 0 }
+uplinks:
+  - { name: eth0, addresses: ["10.0.0.20/24"], management: true }
+  - { name: eth1 }
+clients: { seed: 7, min_per_ssid: 1, max_per_ssid: 3 }

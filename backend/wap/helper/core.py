@@ -18,7 +18,7 @@ import socket
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from wap.core.models import (
@@ -50,6 +50,7 @@ from .parsers import (
     parse_iw_dev,
     parse_iw_list,
     parse_iw_reg,
+    parse_iw_reg_self_managed,
     phy_capabilities,
     survey_has_channel_time,
 )
@@ -62,10 +63,17 @@ MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
 READY_TIMEOUT = 30.0
 ACS_READY_TIMEOUT = 90.0
 CAPS_TTL = 3.0
+REG_SET_WAIT = 2.0  # until `iw reg set` takes effect
+SCAN_ATTEMPTS = 3
+SCAN_TIMEOUT = 30.0
+SCAN_REG_WAIT = 3.0  # until the firmware's domain shows up after a scan
 COUNTRY_FAILURE_MARKERS = ("Failed to set country code", "Could not set country")
 REGULATORY_NOTE = (
     "The regulatory domain is a setting of the Proxmox host (e.g. 'iw reg set DE' or the cfg80211 "
-    "module option ieee80211_regdom=DE). It cannot be changed from inside the container."
+    "module option ieee80211_regdom=DE). Only in a privileged container the helper can set it itself."
+)
+FIRMWARE_NOTE = (
+    "The firmware of this WiFi card determines the country by scanning for other networks. It cannot be set."
 )
 
 
@@ -157,6 +165,31 @@ class _Phy:
     cap: RadioCapabilities
 
 
+@dataclass(frozen=True)
+class _Domain:
+    """Regulatory domain that applies to one phy."""
+
+    global_country: str
+    country: str
+    self_managed: bool  # enforced by the card's firmware; `iw reg set` has no effect on it
+
+    @property
+    def determined(self) -> bool:
+        return re.fullmatch("[A-Z]{2}", self.country) is not None  # not "00" (world)
+
+
+def _relaxed(cap: RadioCapabilities) -> RadioCapabilities:
+    """Capabilities without channel restrictions, for validation before the domain is known."""
+    bands = tuple(
+        replace(
+            b,
+            channels=tuple(replace(c, disabled=False, no_ir=c.radar, max_power_dbm=99) for c in b.channels),
+        )
+        for b in cap.bands
+    )
+    return replace(cap, bands=bands, tx_power_max_dbm=99)
+
+
 class HelperCore:
     def __init__(
         self,
@@ -178,6 +211,7 @@ class HelperCore:
         self.sysfs = sysfs or SysFS()
         self.enable_ax = enable_ax
         self.clock = clock
+        self.sleep = sleep
         self.sup = Supervisor(launcher, ctrl, clock, sleep)
         self.net = Net(runner)
         self._apply_lock = threading.Lock()
@@ -269,20 +303,153 @@ class HelperCore:
 
     def regulatory(self) -> Regulatory:
         res = self.runner.run("iw", ["reg", "get"], check=False)
+        firmware = parse_iw_reg_self_managed(res.stdout)
+        indexes = [p.info.index for p in self._phys().values()]
+        if len(indexes) == 1 and indexes[0] is not None and indexes[0] in firmware:
+            country, dfs = firmware[indexes[0]]
+            return Regulatory(country, dfs, "firmware", FIRMWARE_NOTE)
         country, dfs = parse_iw_reg(res.stdout)
         return Regulatory(country, dfs, "host", REGULATORY_NOTE)
+
+    # ------------------------------------------------------------------ regulatory domain
+
+    def _domain(self, info: PhyInfo) -> _Domain:
+        res = self.runner.run("iw", ["reg", "get"], check=False)
+        country, _ = parse_iw_reg(res.stdout)
+        own = parse_iw_reg_self_managed(res.stdout).get(info.index) if info.index is not None else None
+        return _Domain(country, own[0] if own else country, own is not None)
+
+    def _await_domain(self, info: PhyInfo, done: Callable[[_Domain], bool], seconds: float) -> _Domain:
+        deadline = self.clock() + seconds
+        while True:
+            domain = self._domain(info)
+            if done(domain) or self.clock() >= deadline:
+                return domain
+            self.sleep(0.25)
+
+    def _enter_ap_mode(self, ifname: str) -> None:
+        """Switch to AP mode and set the interface up, before hostapd starts.
+
+        The mode can only change while the interface is down, and going down makes some firmware (Intel)
+        forget its regulatory domain. An interface that is already in AP mode is not taken down.
+        """
+        devs = parse_iw_dev(self.runner.run("iw", ["dev"]).stdout)
+        dev = next((d for d in devs if d.name == ifname), None)
+        if dev is None:
+            raise StartError(f"interface {ifname} not found")
+        if dev.type != "AP":
+            self.runner.run("ip", ["link", "set", "dev", ifname, "down"])
+            self.runner.run("iw", ["dev", ifname, "set", "type", "__ap"])
+            self.runner.run("ip", ["link", "set", "dev", ifname, "up"])
+        elif not any(link.name == ifname and link.up for link in self.net.links()):
+            self.runner.run("ip", ["link", "set", "dev", ifname, "up"])
+
+    def _prepare_radio(self, info: PhyInfo, ifname: str, country: str | None) -> str | None:
+        """AP mode and a valid regulatory domain; returns the country code for hostapd's configuration.
+
+        Firmware-managed domain: hostapd has to use the country the firmware reports, and the firmware may
+        need a scan to find it. The interface must not go down after that.
+        """
+        self._enter_ap_mode(ifname)
+        domain = self._domain(info)
+        if country and domain.country != country and domain.global_country != country:
+            res = self.runner.run("iw", ["reg", "set", country], check=False)
+            if res.returncode == 0:
+                domain = self._await_domain(info, lambda d: d.country == country, REG_SET_WAIT)
+        if not domain.self_managed:
+            return country  # e.g. unprivileged container: the domain of the host applies
+        error = ""
+        for _ in range(SCAN_ATTEMPTS):
+            if domain.determined:
+                break
+            log.info("%s: the firmware has no regulatory domain yet, scanning", ifname)
+            try:
+                res = self.runner.run("iw", ["dev", ifname, "scan"], check=False, timeout=SCAN_TIMEOUT)
+                error = f" (scan failed: {res.stderr.strip()[:200]})" if res.returncode != 0 else ""
+            except CommandError as exc:  # timeout
+                error = f" ({exc})"
+            domain = self._await_domain(info, lambda d: d.determined, SCAN_REG_WAIT)
+        with self._lock:
+            self._caps_cache = None  # the domain changes which channels are allowed
+        if not domain.determined:
+            raise StartError(
+                f"The WiFi card's firmware did not determine a regulatory domain after {SCAN_ATTEMPTS} scans"
+                f"{error}. It needs to receive other WiFi networks that announce their country."
+            )
+        if country and domain.country != country:
+            log.warning("%s: the firmware uses country %s, not %s", ifname, domain.country, country)
+        return domain.country if country else None
+
+    def _prepare_firmware_radios(self, desired: DesiredState, phys: dict[str, _Phy]) -> None:
+        """Determine the domain of firmware-managed radios that are about to start."""
+        pending = [
+            (r, phys[r.radio_id])
+            for r in desired.radios
+            if r.enabled and r.networks and r.radio_id in phys and not self.sup.alive(r.radio_id)
+        ]
+        pending = [(r, p) for r, p in pending if p.cap.ap_supported and self._domain(p.info).self_managed]
+        if not pending:
+            return
+        # Everything except channel permissions is checked before touching an interface.
+        ids = {r.radio_id for r, _ in pending}
+        self._validate(desired, [_relaxed(p.cap) if rid in ids else p.cap for rid, p in phys.items()])
+        for radio, phy in pending:
+            try:
+                self._prepare_interfaces(phy.info, radio)
+                self._prepare_radio(phy.info, radio.ifname, desired.country_code)
+            except (CommandError, StartError) as exc:
+                raise HelperError("apply_failed", f"{phy.cap.model}: {exc}") from exc
+
+    def _prepare_idle_radios(self) -> None:
+        """Start without a saved configuration: let firmware-managed cards find their domain, so that the
+        reported capabilities are right."""
+        with self._apply_lock:
+            if self._current is not None:
+                return
+            for phy in self._phys(fresh=True).values():
+                if not phy.cap.ap_supported or not self._domain(phy.info).self_managed:
+                    continue
+                try:
+                    devs = parse_iw_dev(self.runner.run("iw", ["dev"]).stdout)
+                    names = [d.name for d in devs if d.phy_index == phy.info.index]
+                    if names and ifname_problem(names[0]) is None:
+                        self._prepare_radio(phy.info, names[0], None)
+                except (CommandError, StartError) as exc:
+                    log.warning("%s: %s", phy.info.name, exc)
+
+    def watchdog(self) -> None:
+        """Restart crashed hostapd processes; skipped while an apply is running."""
+        if not self._apply_lock.acquire(blocking=False):
+            return
+        try:
+            self.sup.check(self._prepare_restart)
+        finally:
+            self._apply_lock.release()
+
+    def _prepare_restart(self, inst: hostapd.Instance) -> None:
+        phy = self._phys(fresh=True).get(inst.radio_id)
+        if phy is not None and self._current is not None:
+            self._prepare_radio(phy.info, inst.ifnames[0], self._current.country_code)
 
     # ------------------------------------------------------------------ apply / rollback
 
     def apply(self, desired: DesiredState) -> None:
         with self._apply_lock:
-            phys = self._phys(fresh=True)
-            result = validate_state(desired, [p.cap for p in phys.values()], self.uplinks())
-            if not result.ok:
-                raise HelperError("validation_failed", "; ".join(i.message for i in result.errors))
+            try:
+                self._prepare_firmware_radios(desired, self._phys(fresh=True))
+                phys = self._phys(fresh=True)
+                self._validate(desired, [p.cap for p in phys.values()])
+            except HelperError:
+                self._previous = self._current  # nothing applied: a rollback keeps the current state
+                raise
             self._previous, self._current = self._current, desired
             self._converge(desired, phys)
             self._save_state(desired)
+
+    def _validate(self, desired: DesiredState, caps: list[RadioCapabilities]) -> None:
+        result = validate_state(desired, caps, self.uplinks())
+        if not result.ok:
+            raise HelperError("validation_failed", "; ".join(i.message for i in result.errors))
 
     def rollback(self) -> None:
         with self._apply_lock:
@@ -299,6 +466,7 @@ class HelperCore:
         try:
             data = json.loads(self.state_file.read_text())
         except FileNotFoundError:
+            self._prepare_idle_radios()
             return
         except (OSError, ValueError) as exc:
             log.error("cannot read %s: %s", self.state_file, exc)
@@ -357,7 +525,7 @@ class HelperCore:
             if self._unchanged(plan):
                 continue
             try:
-                self._start(plan, plan.conf, phys[plan.radio.radio_id])
+                self._start(plan, phys[plan.radio.radio_id], plan.country)
                 started.append(plan)
             except (CommandError, OSError, StartError) as exc:
                 errors.append(f"{plan.cap.model}: {exc}")
@@ -380,15 +548,21 @@ class HelperCore:
         inst = self.sup.get(plan.radio.radio_id)
         return inst is not None and inst.key == plan.key and self.sup.alive(plan.radio.radio_id)
 
-    def _start(self, plan: _Plan, conf: str, phy: _Phy) -> None:
+    def _start(self, plan: _Plan, phy: _Phy, wanted: str | None) -> None:
         self._prepare_interfaces(phy.info, plan.radio)
+        country = self._prepare_radio(phy.info, plan.radio.ifname, wanted)
+        conf = plan.conf
+        if country != plan.country:
+            conf = render_radio(plan.radio, plan.cap, country, str(self.ctrl_dir), enable_ax=self.enable_ax)
         path = self.conf_dir / f"{plan.radio.ifname}.conf"
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
             fh.write(conf)
         argv = [self.runner.path("hostapd"), str(path)]
         secrets = [n.passphrase for n in plan.radio.networks]
-        self.sup.start(plan.radio.radio_id, plan.key, argv, plan.radio.bss_ifnames(), secrets)
+        inst = self.sup.start(plan.radio.radio_id, plan.key, argv, plan.radio.bss_ifnames(), secrets)
+        if country and country != wanted:
+            inst.notice = f"The WiFi card's firmware uses country {country} instead of {wanted}."
 
     def _wait_ready(self, plan: _Plan, phy: _Phy) -> None:
         timeout = ACS_READY_TIMEOUT if plan.radio.channel == 0 else READY_TIMEOUT
@@ -409,8 +583,7 @@ class HelperCore:
         # Unprivileged container: hostapd may not change the (host-global) regulatory domain.
         # Retry without country_code; the host's regulatory domain applies anyway.
         log.warning("radio %s: country code rejected by the kernel; retrying without it", plan.radio.radio_id)
-        conf = render_radio(plan.radio, plan.cap, None, str(self.ctrl_dir), enable_ax=self.enable_ax)
-        self._start(plan, conf, phy)
+        self._start(plan, phy, None)
         self.sup.wait_ready(plan.radio.radio_id, timeout)
         inst = self.sup.get(plan.radio.radio_id)
         if inst is not None:

@@ -36,7 +36,8 @@ if have iw; then
 fi
 
 section "Regulatory domain"
-if have iw; then iw reg get | head -n 12; fi
+# Full output: Intel (iwlwifi) and some other cards add a per-card "phy#N (self-managed)" block after the global one.
+if have iw; then iw reg get; fi
 grep -rs ieee80211_regdom /etc/modprobe.d/ || echo "no ieee80211_regdom option set in /etc/modprobe.d/"
 
 section "Programs that might use the WiFi card on the host (must not)"

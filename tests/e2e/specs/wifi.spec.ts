@@ -42,12 +42,12 @@ test("create a network, apply it and see clients", async ({ page }) => {
 test("hardware limits are enforced before applying", async ({ page }) => {
   await login(page);
   await nav(page, "WiFi Networks").click();
-  // The Intel-like simulated radio supports a single SSID: put two networks on it.
+  // The limited simulated radio supports a single SSID: put two networks on it.
   for (const ssid of ["E2E-Limit-1", "E2E-Limit-2"]) {
     await page.getByRole("button", { name: "New network" }).click();
     await page.getByLabel("Network name (SSID)").fill(ssid);
     await page.getByLabel("WiFi password", { exact: true }).fill("e2e-secret-pass");
-    await page.getByLabel("Radio").selectOption({ label: "Intel Wi-Fi 6 AX210 (simulated) (2.4 GHz)" });
+    await page.getByLabel("Radio").selectOption({ label: "Limited client card (simulated) (2.4 GHz)" });
     await page.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
   }
@@ -83,9 +83,9 @@ test("a failing apply is rolled back automatically", async ({ page }) => {
 test("radio settings only offer supported options", async ({ page }) => {
   await login(page);
   await nav(page, "Radios").click();
-  const intel = page.getByRole("form", { name: "Settings of Intel Wi-Fi 6 AX210 (simulated)" });
-  await expect(intel.getByRole("option", { name: /5 GHz \(AP not permitted\)/ })).toBeDisabled();
-  await expect(intel.getByLabel("Channel", { exact: true }).getByRole("option", { name: "Automatic" })).toHaveCount(0);
+  const limited = page.getByRole("form", { name: "Settings of Limited client card (simulated)" });
+  await expect(limited.getByRole("option", { name: /5 GHz \(AP not permitted\)/ })).toBeDisabled();
+  await expect(limited.getByLabel("Channel", { exact: true }).getByRole("option", { name: "Automatic" })).toHaveCount(0);
 
   const mediatek = page.getByRole("form", { name: "Settings of MediaTek MT7916 (simulated)" });
   await mediatek.getByLabel("Channel", { exact: true }).selectOption("36");

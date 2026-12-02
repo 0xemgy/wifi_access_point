@@ -35,7 +35,9 @@ in the same network as wired devices. DHCP, DNS, routing and firewalling stay wi
 | Troubleshooting | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | Security concept | [docs/security.md](docs/security.md) |
 | First real deployment | [docs/checklist.md](docs/checklist.md) |
-| Architecture and design decisions | [docs/architecture.md](docs/architecture.md) |
+| Architecture | [docs/architecture.md](docs/architecture.md) |
+| Decisions and deviations from the spec | [docs/decisions.md](docs/decisions.md) |
+| Phases, risks, open questions | [docs/roadmap.md](docs/roadmap.md) |
 | Development, tests, release | [docs/development.md](docs/development.md) |
 | Test results and verification levels | [TEST_REPORT.md](TEST_REPORT.md) |
 | Original requirements | [spec.md](spec.md) |

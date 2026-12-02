@@ -264,21 +264,31 @@ class Supervisor:
                 )
             self.sleep(0.25)
 
-    def check(self) -> None:
-        """Watchdog tick: restart hostapd processes that died unexpectedly (with a limit)."""
+    def check(self, prepare: Callable[[Instance], None] | None = None) -> None:
+        """Watchdog tick: restart hostapd processes that died unexpectedly (with a limit).
+
+        `prepare` runs before each restart, without holding the lock (it may take several seconds).
+        """
         with self._lock:
-            for inst in list(self.instances.values()):
-                if inst.failed or inst.proc.poll() is None:
+            instances = list(self.instances.values())
+        for inst in instances:
+            if inst.failed or inst.proc.poll() is None:
+                continue
+            now = self.clock()
+            inst.restarts = [t for t in inst.restarts if now - t < RESTART_WINDOW]
+            if len(inst.restarts) >= MAX_RESTARTS:
+                inst.failed = f"hostapd crashed repeatedly (exit code {inst.proc.poll()})"
+                log.error("radio %s: %s; giving up", inst.radio_id, inst.failed)
+                continue
+            log.warning("radio %s: hostapd exited with code %s, restarting", inst.radio_id, inst.proc.poll())
+            inst.restarts.append(now)
+            if prepare is not None:
+                try:
+                    prepare(inst)
+                except (RuntimeError, OSError) as exc:  # CommandError and StartError are RuntimeErrors
+                    log.error("radio %s: preparing the restart failed: %s", inst.radio_id, exc)
                     continue
-                now = self.clock()
-                inst.restarts = [t for t in inst.restarts if now - t < RESTART_WINDOW]
-                if len(inst.restarts) >= MAX_RESTARTS:
-                    inst.failed = f"hostapd crashed repeatedly (exit code {inst.proc.poll()})"
-                    log.error("radio %s: %s; giving up", inst.radio_id, inst.failed)
-                    continue
-                log.warning(
-                    "radio %s: hostapd exited with code %s, restarting", inst.radio_id, inst.proc.poll()
-                )
-                inst.restarts.append(now)
-                inst.proc = self.launcher.spawn(inst.argv, inst.mask)
-                inst.started_at = now
+            with self._lock:
+                if self.instances.get(inst.radio_id) is inst and inst.proc.poll() is not None:
+                    inst.proc = self.launcher.spawn(inst.argv, inst.mask)
+                    inst.started_at = self.clock()

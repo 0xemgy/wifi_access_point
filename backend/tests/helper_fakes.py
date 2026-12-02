@@ -57,6 +57,12 @@ class FakeSystem:
         self.fail: set[tuple[str, ...]] = set()  # argv prefixes that fail
         self.txpower: dict[str, str] = {}
         self.survey = True
+        self.reg_country = "DE"  # global domain
+        self.reg_set_allowed = True
+        # Firmware-managed cards (Intel): phy index -> country found by a scan, and the current domain,
+        # which is lost whenever the interface goes down.
+        self.firmware_location: dict[int, str] = {}
+        self.firmware_domain: dict[int, str] = {}
 
     # ------------------------------------------------------------------ Runner protocol
 
@@ -81,8 +87,13 @@ class FakeSystem:
 
     def changes(self) -> list[tuple[str, ...]]:
         """Calls that modify the system (everything except queries)."""
-        queries = {("iw", "list"), ("iw", "dev"), ("iw", "reg"), ("ip", "-j")}
-        return [c for c in self.calls if c[:2] not in queries and not (len(c) > 3 and c[3] == "survey")]
+        queries = {("iw", "list"), ("iw", "dev"), ("ip", "-j")}
+        return [
+            c
+            for c in self.calls
+            if c[:3] != ("iw", "reg", "get")
+            and not (c[:2] in queries and (len(c) < 4 or c[0] == "ip" or c[3] == "survey"))
+        ]
 
     # ------------------------------------------------------------------ command handling
 
@@ -99,7 +110,23 @@ class FakeSystem:
         if a == ["dev"]:
             return self._iw_dev()
         if a == ["reg", "get"]:
-            return fixture("iw_reg_get.txt")
+            return self._reg_get()
+        if a[:2] == ["reg", "set"]:
+            if not self.reg_set_allowed:
+                raise KeyError("Operation not permitted")
+            self.reg_country = a[2]
+            return ""
+        if a[0] == "dev" and a[2:] == ["set", "type", "__ap"]:
+            if self.links[a[1]].up:
+                raise CommandError(a, 240, "Device or resource busy (-16)")
+            self.links[a[1]].wtype = "AP"
+            return ""
+        if a[0] == "dev" and a[2:] == ["scan"]:
+            link = self.links[a[1]]
+            assert link.up and link.wtype == "AP"
+            if link.phy_index in self.firmware_location:
+                self.firmware_domain[link.phy_index] = self.firmware_location[link.phy_index]
+            return ""
         if a[0] == "dev" and a[2:] == ["survey", "dump"]:
             return fixture("iw_survey.txt") if self.survey else ""
         if a[0] == "dev" and a[2] == "del":
@@ -114,6 +141,19 @@ class FakeSystem:
             self.links[a[4]] = FakeLink(a[4], f"02:00:00:00:{index:02x}:00", phy_index=index)
             return ""
         raise AssertionError(f"unexpected iw command {a}")
+
+    def _reg_get(self) -> str:
+        out = f"global\ncountry {self.reg_country}: DFS-{'ETSI' if self.reg_country == 'DE' else 'UNSET'}\n"
+        for index in self.firmware_location:
+            out += (
+                f"\nphy#{index} (self-managed)\ncountry {self.firmware_domain.get(index, '00')}: DFS-UNSET\n"
+            )
+        return out
+
+    def link_down(self, link: FakeLink) -> None:
+        link.up = False
+        if link.phy_index is not None:
+            self.firmware_domain.pop(link.phy_index, None)
 
     def _iw_dev(self) -> str:
         by_phy: dict[int, list[FakeLink]] = collections.defaultdict(list)
@@ -174,7 +214,7 @@ class FakeSystem:
             if op == ["up"]:
                 link.up = True
             elif op == ["down"]:
-                link.up = False
+                self.link_down(link)
             elif op[0] == "name":
                 if link.up:
                     raise CommandError(a, 2, "Device or resource busy")
@@ -340,6 +380,8 @@ class FakeLauncher:
             elif key == "channel":
                 channel = "6" if value == "acs_survey" else value
         base = self.system.links[ifnames[0]]
+        if base.wtype != "AP":  # hostapd has to take the interface down to change its mode
+            self.system.link_down(base)
         for i, (ifname, br) in enumerate(zip(ifnames, bridges, strict=True)):
             if i > 0:
                 mac = base.mac[:-2] + f"{int(base.mac[-2:], 16) + i:02x}"
@@ -362,5 +404,8 @@ class FakeLauncher:
                     self.system.links.pop(ifname, None)
                 elif ifname in self.system.links:
                     self.system.links[ifname].master = None
+                    if base.phy_index in self.system.firmware_location:
+                        self.system.link_down(base)
+                        base.wtype = "managed"
 
         return tear_down

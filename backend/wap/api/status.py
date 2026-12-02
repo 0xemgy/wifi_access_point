@@ -135,7 +135,7 @@ def system_regulatory(_: Admin, ctx: Ctx) -> dict[str, Any]:
     reg = ctx.backend.regulatory()
     configured = ctx.settings.country_code
     note = reg.note
-    if configured and reg.country not in (configured, ""):
+    if configured and reg.source == "host" and reg.country not in (configured, ""):
         note = (
             f"The system regulatory domain is '{reg.country}', but '{configured}' is configured for the "
             "access point. Set the regulatory domain on the Proxmox host (see documentation)."

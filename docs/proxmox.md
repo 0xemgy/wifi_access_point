@@ -24,8 +24,9 @@ a host program uses the card.
 1. **Install `iw`** (LXC needs it to move the WiFi card into the container): `apt install iw`
 2. **No host program may use the card.** If NetworkManager, wpa_supplicant or iwd run on the host, make them ignore
    the WiFi interface (a stock Proxmox host runs none of them).
-3. **Set the regulatory domain (country)** on the host. Containers cannot change it, and the default "world" domain
-   allows only a few channels with low power:
+3. **Set the regulatory domain (country)** on the host. Unprivileged containers cannot change it, and the default "world" domain
+   allows only a few channels with low power. (In a privileged container the application requests its configured
+   country itself; Intel cards ignore the setting and determine the country by scanning.)
 
    ```sh
    echo "options cfg80211 ieee80211_regdom=DE" > /etc/modprobe.d/cfg80211.conf   # your country code
@@ -106,7 +107,7 @@ After the first attempt, please send:
 
 - `host-check.txt` (step 1)
 - `/etc/pve/lxc/<vmid>.conf`
-- from inside the container: `iw dev`, `ip -br link`, and the service logs (see [install.md](install.md#logs))
+- from inside the container: `iw dev`, `ip -br link`, and the service logs (see [install.md](install.md#services-and-logs))
 - what you saw in the web interface (screenshots are fine)
 
 WiFi passphrases are never written to the logs.

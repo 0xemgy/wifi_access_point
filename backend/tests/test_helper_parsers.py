@@ -6,7 +6,9 @@ import json
 
 import pytest
 
+from tests.conftest import MOCK_DIR
 from tests.helper_fakes import fixture
+from wap.backends.mock.profile import load_profile
 from wap.core.models import usable_channels
 from wap.helper.parsers import (
     band_of,
@@ -17,6 +19,7 @@ from wap.helper.parsers import (
     parse_iw_dev,
     parse_iw_list,
     parse_iw_reg,
+    parse_iw_reg_self_managed,
     parse_kv,
     parse_sta,
     phy_capabilities,
@@ -80,6 +83,20 @@ def test_intel_like_card_is_limited() -> None:
     assert "Only one SSID (AP interface) is supported on this radio." in cap.limitations()
 
 
+def test_real_ax210_matches_mock_profile() -> None:
+    """Real `iw list` of an Intel AX210 (Proxmox VE 9.3.1); mail line wraps and indentation were restored."""
+    _, cap = caps("ax210")
+    assert cap.max_ap_interfaces == 1 and cap.wpa3_supported and not cap.dfs_supported
+    assert [c.number for c in usable_channels(cap, "2g")] == list(range(1, 14))
+    assert [c.number for c in usable_channels(cap, "5g")] == [149, 153, 157, 161, 165, 169, 173]  # no 6 GHz
+
+    sim = load_profile(MOCK_DIR / "intel-ax210.yaml").radios[0]
+    same = ("phy", "ap_supported", "max_ap_interfaces", "acs_supported", "dfs_supported", "wpa3_supported")
+    same += ("tx_power_settable", "tx_power_min_dbm", "tx_power_max_dbm", "bands")
+    for name in same:
+        assert getattr(sim, name) == getattr(cap, name), name
+
+
 def test_card_without_ap_mode() -> None:
     phy, cap = caps("no_ap")
     assert not cap.ap_supported and cap.max_ap_interfaces == 0
@@ -102,6 +119,8 @@ def test_survey_and_regulatory() -> None:
     assert parse_iw_reg(fixture("iw_reg_get.txt")) == ("DE", "ETSI")  # global domain, not the phy's
     assert parse_iw_reg("country 00: DFS-UNSET\n\t(2402 - 2472 @ 40), (6, 20)\n") == ("00", "")
     assert parse_iw_reg("") == ("00", "")
+    assert parse_iw_reg_self_managed(fixture("iw_reg_get.txt")) == {0: ("US", "FCC")}
+    assert parse_iw_reg_self_managed("global\ncountry DE: DFS-ETSI\n\nphy#1\ncountry US: DFS-FCC\n") == {}
 
 
 def test_ip_addr_json() -> None:
