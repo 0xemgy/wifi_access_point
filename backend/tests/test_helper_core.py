@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -146,30 +147,31 @@ def test_apply_two_ssids_bridged_to_uplink(env: Env) -> None:
     env.core.apply(state(radio(bss("Home"), bss("IoT"))))
 
     links = env.links()
-    assert "wlan0" not in links and links["wap0"][0] == "br-eth1"  # renamed, bridged by hostapd
+    assert "wap0" not in links and links["wlan0"][0] == "br-eth1"  # never renamed, bridged by hostapd
     assert links["wap0_1"][0] == "br-eth1"
     assert links["eth1"][0] == "br-eth1"
     assert env.system.links["br-eth1"].mac == "bc:24:11:00:00:02"  # bridge takes the uplink's MAC
     assert len(env.launcher.spawned) == 1
     conf = env.launcher.configs[0]
-    assert "interface=wap0" in conf and "bss=wap0_1" in conf and "country_code=DE" in conf
+    assert "interface=wlan0" in conf and "bss=wap0_1" in conf and "country_code=DE" in conf
     conf_file = Path(env.launcher.spawned[0].argv[-1])
     assert conf_file.parent == env.core.conf_dir
     if sys.platform.startswith("linux"):
         assert conf_file.stat().st_mode & 0o777 == 0o600
     assert env.launcher.spawned[0].argv[0] == "/usr/sbin/hostapd"
-    assert env.system.txpower == {"wap0": "auto"}
+    assert env.system.txpower == {"wlan0": "auto"}
 
     (rt0, rt1) = env.core.runtime()
     assert rt0.state == "active" and rt0.channel == 6
     assert [(b.ifname, b.ssid, b.bssid) for b in rt0.bss] == [
-        ("wap0", "Home", "02:00:00:00:00:00"),
+        ("wlan0", "Home", "02:00:00:00:00:00"),
         ("wap0_1", "IoT", "02:00:00:00:00:01"),
     ]
     assert rt1.state == "off"
     assert [s.state for s in env.core.services()] == ["running", "running"]
     saved = json.loads((env.core.run_dir / "state.json").read_text())
-    assert saved == encode(state(radio(bss("Home"), bss("IoT"))))
+    applied = state(radio(bss("Home"), bss("IoT")))
+    assert saved == encode(replace(applied, radios=(replace(applied.radios[0], base_ifname="wlan0"),)))
 
 
 def test_unchanged_radio_is_not_restarted_and_tx_power_needs_no_restart(env: Env) -> None:
@@ -178,7 +180,7 @@ def test_unchanged_radio_is_not_restarted_and_tx_power_needs_no_restart(env: Env
     assert len(env.launcher.spawned) == 1
     env.core.apply(state(radio(bss("Home"), tx=10)))
     assert len(env.launcher.spawned) == 1
-    assert env.system.txpower["wap0"] == "fixed 1000"
+    assert env.system.txpower["wlan0"] == "fixed 1000"
 
 
 def test_changing_one_radio_leaves_the_other_running(env: Env) -> None:
@@ -423,8 +425,8 @@ def firmware(env: Env, location: str = "DE", global_country: str = "00") -> None
 def test_firmware_domain_is_determined_before_hostapd(env: Env) -> None:
     firmware(env)
     env.core.apply(state(radio(bss("Home"))))
-    # down for the rename, down for the mode change, never again after the scan
-    assert steps(env) == ["down", "down", "ap mode", "up", "reg set", "scan"]
+    # down for the mode change, never again after the scan
+    assert steps(env) == ["down", "ap mode", "up", "reg set", "scan"]
     assert env.system.firmware_domain[0] == "DE"  # still known while hostapd runs
     assert "country_code=DE" in env.launcher.configs[0]
     assert env.core.runtime()[0].state == "active" and env.core.runtime()[0].message == ""
@@ -523,3 +525,53 @@ def test_regulatory_shows_the_firmware_domain_of_a_single_card(env: Env) -> None
     env.system.iw_list = env.system.iw_list.split("Wiphy phy1")[0]
     reg = env.core.regulatory()
     assert (reg.country, reg.source) == ("AT", "firmware")
+
+
+def test_failure_summary_prefers_the_cause_over_the_last_lines() -> None:
+    """Real hostapd output of a failed start on the Intel AX210 (ACS picked DFS channel 128)."""
+    output = [
+        "wap0: DFS-CAC-START freq=5640 chan=128 sec_chan=-1, width=1, seg0=122, seg1=0, cac_time=60s",
+        "DFS start_dfs_cac() failed, -1",
+        "Interface initialization failed",
+        "wap0: interface state DFS->DISABLED",
+        "wap0: CTRL-EVENT-TERMINATING",
+        "hostapd_free_hapd_data: Interface wap0 wasn't started",
+        "nl80211: deinit ifname=wap0 disabled_11b_rates=0",
+    ]
+    summary = core_module._last_lines(output)
+    assert "DFS start_dfs_cac() failed" in summary
+    assert "Interface initialization failed" in summary
+    assert "deinit" not in summary
+    assert core_module._last_lines(["a", "b", "c", "d"]) == " (hostapd: b | c | d)"
+
+
+def test_the_card_interface_is_never_renamed(env: Env) -> None:
+    """After a container stop the card returns to the Proxmox host under its in-container name; the
+    container's `lxc.net.N.link` must still match it (first real deployment, 2026-12-03)."""
+    env.core.apply(state(radio(bss("Home"), bss("IoT"))))
+    env.core.apply(state(radio(bss("Home"))))  # rollback-like change: the base name stays
+    env.core.rollback()
+    renames = [c for c in env.system.calls if c[:3] == ("ip", "link", "set") and "name" in c]
+    assert renames == []
+    assert "wlan0" in env.links() and "wap0" not in env.links()
+    assert env.core.runtime()[0].bss[0].ifname == "wlan0"
+
+
+def test_a_card_without_interface_gets_one(env: Env) -> None:
+    env.system.links.pop("wlan0")
+    env.core.apply(state(radio(bss("Home"))))
+    assert ("iw", "phy", "phy0", "interface", "add", "wap0", "type", "managed") in env.system.calls
+    assert "interface=wap0" in env.launcher.configs[0]
+
+
+def test_restore_after_helper_restart_keeps_the_card_name(env: Env) -> None:
+    env.core.apply(state(radio(bss("Home"))))
+    saved = json.loads((env.core.run_dir / "state.json").read_text())
+    assert saved["radios"][0]["base_ifname"] == "wlan0"
+
+
+def test_capabilities_report_the_card_interface(env: Env) -> None:
+    """Shown on the Radios page and used in the configuration preview instead of the logical "wap0"."""
+    assert [c.ifname for c in env.core.capabilities()] == ["wlan0", "wlan1"]
+    env.core.apply(state(radio(bss("Home"), bss("IoT"))))  # hostapd adds wap0_1 on the same card
+    assert env.core._phys(fresh=True)["02:00:00:00:00:00"].cap.ifname == "wlan0"

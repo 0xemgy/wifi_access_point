@@ -35,7 +35,16 @@ Exit criterion: Definition of Done (spec §17), real-hardware items marked *not 
 
 - ☑ Real hardware profile in `mock/` (`intel-ax210.yaml`)
 - ☑ Start sequence for firmware-managed regulatory domains (simulated only, ADR-005)
-- ☐ First real deployment ([checklist.md](checklist.md)) and the fixes it needs
+- ◐ First real deployment ([checklist.md](checklist.md)) and the fixes it needs. Done 2026-12-03 by the colleague
+  with v0.1.0; results in [hardware.md](hardware.md#tested-on-real-hardware). Fixed afterwards (mock/CI only, not
+  re-tested on the card): logout needed a page reload; automatic channel selection on 5 GHz chose a DFS channel; the
+  channel width was shown as 20 MHz after an apply; hostapd failure messages did not name the cause; all helper log
+  lines were logged as errors; `wap-admin diagnose` printed settings as Python text (`"True"`). Decided and done
+  2026-12-04: admin UI listens on IPv4 and IPv6 (ADR-004), 802.11ax follows the card and 6 GHz is shown (ADR-006).
+  Container restart: the helper no longer renames the card, and the documented `lxc.net` lines use `name` = `link`
+  (ADR-007, user's decision 2026-12-04); not re-tested on the card. Still open: host reboot untested; the hookscript
+  instructions in proxmox.md omit that the storage must allow the content type "snippets" (not changed: user chose
+  to keep `lxc.net` as the documented way).
 
 Exit criterion: the colleague confirms a working access point.
 
@@ -44,7 +53,7 @@ Exit criterion: the colleague confirms a working access point.
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
 | R1 | Colleague's card cannot do (multi-SSID / 5 GHz) AP mode | Feature set severely limited. **Occurred:** the Intel AX210 reports 1 SSID and AP mode only on 2.4 GHz and channels 149-173 | One SSID is enough for the colleague (2026-12-02); capability-driven UI; card recommendations in docs |
-| R2 | Moving the wiphy into LXC fails or is unstable (e.g. after host reboot / driver reload) | No WiFi in container | Hookscript fallback; VM passthrough alternative documented |
+| R2 | Moving the wiphy into LXC fails or is unstable (e.g. after host reboot / driver reload). **Occurred** (2026-12-03): after a container stop the card came back to the host as `wap0` and the container did not start | No WiFi in container | The card keeps its host name in the container (ADR-007); hookscript fallback; VM passthrough alternative documented |
 | R3 | Some nl80211/hostapd operations need more privileges in an unprivileged container | hostapd fails to start | Known case handled: if the kernel rejects hostapd's country code, the helper retries without it (host regulatory domain applies; DFS then unavailable). Others: diagnose with colleague; fallback privileged container (documented trade-off) or VM |
 | R4 | Moving the management IP from `eth0` to `br-eth0` conflicts with Proxmox-managed network config | Lose admin access | Recommendation: keep management on an uplink without SSID, or let the helper handle it with automatic rollback; tested in hwsim CI |
 | R5 | Regulatory domain on host is "world" (00) → few channels, low power | Poor 5 GHz. **Occurred:** the colleague's host reports `00` (2026-12-02) | Documented host setting; UI shows current regdomain prominently |
@@ -58,7 +67,8 @@ Exit criterion: the colleague confirms a working access point.
 
 | # | Question | For whom | Default if unanswered |
 |---|---|---|---|
-| O2 | Does the start sequence work on the AX210, in particular scanning in AP mode? Wanted: helper log, full `iw reg get`, `lspci -nnk` | Colleague | Implemented as described in ADR-005 |
+| O2 | ~~Does the start sequence work on the AX210?~~ Answered 2026-12-03: yes, the firmware found `DE` and AP mode worked on 2.4 and 5 GHz | – | – |
+| O9 | How is the WiFi card moved into the colleague's container (`lxc.net.N.type: phys` or hookscript)? Wanted: `/etc/pve/lxc/<vmid>.conf` | Colleague | – |
 | O3 | UI language: English, German, or both? | User/colleague | English |
 | O4 | Should the admin be able to *reveal* a stored WiFi passphrase (with password re-entry, audited) and show a QR code for guests? | Colleague | No reveal, no QR |
 | O5 | Per-SSID extras: hidden SSID, client isolation within an SSID (`ap_isolate`), max clients? | Colleague | Hidden SSID only |

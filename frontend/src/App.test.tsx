@@ -70,6 +70,22 @@ describe("App", () => {
     expect(calls.filter((c) => c.path === "/auth/login")).toHaveLength(2);
   });
 
+  it("returns to the login page after a single click on log out", async () => {
+    const { calls } = mockApi({
+      "GET /auth/session": session(),
+      "GET /healthz": { ok: true, simulated: false },
+      "POST /auth/logout": { status: 204 },
+      ...DASHBOARD_ROUTES,
+    });
+    renderWithProviders(<App />);
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Dashboard" });
+    await user.click(screen.getAllByRole("button", { name: /Log out/ })[0]!);
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dashboard" })).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.path === "/auth/logout")).toHaveLength(1);
+  });
+
   it("shows a lockout message with the waiting time", async () => {
     mockApi({
       "GET /auth/session": NOT_LOGGED_IN,

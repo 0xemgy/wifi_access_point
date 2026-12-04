@@ -63,8 +63,10 @@ export function useLogout() {
     mutationFn: () => api<void>("/auth/logout", { method: "POST" }),
     onSettled: () => {
       setCsrfToken(null);
-      qc.clear();
+      // Not qc.clear(): that would also drop the session query the mounted App observes, so the
+      // null below would land in a new query nobody watches and the app would stay "logged in".
       qc.setQueryData(keys.session, null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.session[0] });
     },
   });
 }

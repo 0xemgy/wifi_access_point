@@ -10,7 +10,7 @@ import yaml
 
 from wap.core.models import BandCapabilities, Channel, RadioCapabilities, UplinkInfo, channel_to_freq
 
-DEFAULT_MAX_POWER = {"2g": 20.0, "5g": 23.0}
+DEFAULT_MAX_POWER = {"2g": 20.0, "5g": 23.0, "6g": 23.0}
 _FLAG_NAMES = {"disabled", "no_ir", "radar"}
 
 

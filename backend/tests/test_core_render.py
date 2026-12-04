@@ -43,6 +43,7 @@ hw_mode=g
 channel=6
 wmm_enabled=1
 ieee80211n=1
+ieee80211ax=1
 
 interface=wap0
 # Network n1
@@ -111,7 +112,18 @@ def test_ht40_minus() -> None:
 
 
 def test_acs() -> None:
-    assert "channel=acs_survey" in lines(render_radio(make(channel=0), CAP_A, "DE"))
+    conf = lines(render_radio(make(channel=0), CAP_A, "DE"))
+    assert "channel=acs_survey" in conf
+    assert "chanlist=1 2 3 4 5 6 7 8 9 10 11 12 13" in conf
+
+
+def test_acs_skips_channels_the_radio_cannot_use() -> None:
+    """Intel AX210 (no DFS, 36-48 no-IR): hostapd once picked DFS channel 128 and failed."""
+    ax210 = load_profile(MOCK_DIR / "intel-ax210.yaml").radios[0]
+    one = (DesiredBss("n1", "Home", "wpa2", "password123", "eth0"),)
+    radio = make(radio_id=ax210.id, band="5g", channel=0, width=80, networks=one)
+    conf = lines(render_radio(radio, ax210, "DE"))
+    assert "chanlist=149 153 157 161 165 169 173" in conf
 
 
 def test_no_country_means_no_80211d() -> None:
@@ -119,9 +131,12 @@ def test_no_country_means_no_80211d() -> None:
     assert "country_code" not in conf and "ieee80211d" not in conf
 
 
-def test_ax_only_when_enabled() -> None:
-    assert "ieee80211ax=1" not in render_radio(make(), CAP_A)
-    assert "ieee80211ax=1" in render_radio(make(), CAP_A, enable_ax=True)
+def test_ax_whenever_the_radio_supports_it() -> None:
+    """Like 802.11ac: no setting, only the radio's reported HE support for AP mode decides."""
+    assert "ieee80211ax=1" in render_radio(make(), CAP_A)
+    no_he = next(r for r in PROFILE.radios if "ax" not in r.band("2g").standards)  # type: ignore[union-attr]
+    one = (DesiredBss("n1", "Home", "wpa2", "password123", "eth0"),)
+    assert "ieee80211ax=1" not in render_radio(make(radio_id=no_he.id, networks=one), no_he)
 
 
 def test_masking() -> None:

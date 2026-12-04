@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from wap.core.validate import IFNAME_RE, passphrase_problem, ssid_problem
 
 SecurityMode = Literal["wpa2", "wpa2_wpa3", "wpa3"]
-BandName = Literal["2g", "5g"]
+BandName = Literal["2g", "5g"]  # configurable
+CapBandName = Literal["2g", "5g", "6g"]  # reported by a radio (6 GHz: display only)
 MAC_PATTERN = r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$"
 
 
@@ -146,7 +147,7 @@ class ChannelOut(BaseModel):
 
 
 class BandOut(BaseModel):
-    band: BandName
+    band: CapBandName
     widths: list[int]
     standards: list[str]
     usable_channel_count: int

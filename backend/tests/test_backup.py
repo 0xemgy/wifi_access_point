@@ -133,4 +133,5 @@ def test_diagnose_report_has_no_secrets(client, app, tmp_path, capsys, monkeypat
     assert report["database"]["networks"][0]["ssid"] == "Home"
     assert report["backend"]["capabilities"][0]["id"]
     assert report["database"]["revisions"][0]["state"] == "applied"
+    assert report["settings"]["port"] == 8443 and report["settings"]["country_code"] == "DE"
     assert SECRET_PASSPHRASE not in text and "passphrase_enc" not in text

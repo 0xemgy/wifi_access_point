@@ -71,7 +71,7 @@ def radio_out(radio: Radio, live: LiveData) -> RadioOut:
         id=radio.id,
         name=radio.name,
         position=radio.position,
-        ifname=radio.ifname,
+        ifname=(cap.ifname if cap is not None else "") or radio.ifname,
         enabled=radio.enabled,
         band=radio.band,  # type: ignore[arg-type]
         channel=radio.channel,

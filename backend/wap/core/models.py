@@ -9,16 +9,21 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
-Band = Literal["2g", "5g"]
+Band = Literal["2g", "5g"]  # bands an access point can be configured on
+# Bands a radio may report. 6 GHz is shown (2026-12-04, user's decision) but cannot be configured:
+# this application does not generate 6 GHz access point configurations.
+CapBand = Literal["2g", "5g", "6g"]
 Security = Literal["wpa2", "wpa2_wpa3", "wpa3"]
 BANDS: tuple[Band, ...] = ("2g", "5g")
 SECURITY_MODES: tuple[Security, ...] = ("wpa2", "wpa2_wpa3", "wpa3")
 CHANNEL_WIDTHS: tuple[int, ...] = (20, 40, 80)
 
 
-def channel_to_freq(band: Band, channel: int) -> int:
+def channel_to_freq(band: CapBand, channel: int) -> int:
     if band == "2g":
         return 2484 if channel == 14 else 2407 + 5 * channel
+    if band == "6g":
+        return 5950 + 5 * channel
     return 5000 + 5 * channel
 
 
@@ -37,7 +42,7 @@ class Channel:
 
 @dataclass(frozen=True)
 class BandCapabilities:
-    band: Band
+    band: CapBand
     channels: tuple[Channel, ...]
     widths: tuple[int, ...] = (20,)
     standards: tuple[str, ...] = ("n",)  # subset of n, ac, ax
@@ -61,6 +66,7 @@ class RadioCapabilities:
     tx_power_settable: bool = False
     tx_power_min_dbm: int = 0
     tx_power_max_dbm: int = 20
+    ifname: str = ""  # the card's current interface in the container (used as it is), "" if it has none
 
     def band(self, band: str) -> BandCapabilities | None:
         return next((b for b in self.bands if b.band == band), None)
@@ -79,7 +85,9 @@ class RadioCapabilities:
             notes.append("The radio operates on one band at a time.")
         for b in self.bands:
             usable = [c for c in b.channels if _channel_usable_for_ap(c, self.dfs_supported)]
-            if not usable:
+            if b.band not in BANDS:
+                notes.append(_unsupported_band_note(b))
+            elif not usable:
                 notes.append(
                     f"AP mode is not permitted on any {_band_label(b.band)} channel (regulatory/driver)."
                 )
@@ -97,7 +105,20 @@ class RadioCapabilities:
 
 
 def _band_label(band: str) -> str:
-    return {"2g": "2.4 GHz", "5g": "5 GHz"}.get(band, band)
+    return {"2g": "2.4 GHz", "5g": "5 GHz", "6g": "6 GHz"}.get(band, band)
+
+
+def _unsupported_band_note(b: BandCapabilities) -> str:
+    label = _band_label(b.band)
+    if any(not c.disabled and not c.no_ir for c in b.channels):
+        return f"The radio supports {label}, but this application cannot run an access point on {label} yet."
+    if any(not c.disabled for c in b.channels):
+        return (
+            f"The radio supports {label}, but access point operation is not permitted on any {label} "
+            "channel: the card marks the channels allowed in this region as 'no IR' "
+            "(usable as a client only)."
+        )
+    return f"The radio supports {label}, but all {label} channels are disabled in this region."
 
 
 def _channel_usable_for_ap(ch: Channel, dfs_supported: bool) -> bool:
@@ -110,7 +131,7 @@ def _channel_usable_for_ap(ch: Channel, dfs_supported: bool) -> bool:
 
 def usable_channels(radio: RadioCapabilities, band: str) -> list[Channel]:
     b = radio.band(band)
-    if b is None:
+    if b is None or band not in BANDS:
         return []
     return [c for c in b.channels if _channel_usable_for_ap(c, radio.dfs_supported)]
 
@@ -142,16 +163,27 @@ class DesiredBss:
 @dataclass(frozen=True)
 class DesiredRadio:
     radio_id: str
-    ifname: str  # base interface name, e.g. "wap0"; further BSS are "wap0_1", ...
+    ifname: str  # logical name, e.g. "wap0": used if the card has no interface; further BSS are "wap0_1", ...
     enabled: bool
     band: Band
     channel: int  # 0 = automatic channel selection
     width: int = 20
     tx_power_dbm: int | None = None
     networks: tuple[DesiredBss, ...] = ()
+    # The interface the card already has (e.g. "wlp3s0"), filled in by the helper, which never renames it:
+    # after a container stop the card returns to the host under its in-container name, and the container's
+    # `lxc.net.N.link` must still find it (seen on the first real deployment, 2026-12-03).
+    base_ifname: str = ""
+
+    @property
+    def base(self) -> str:
+        """Interface of the first BSS."""
+        return self.base_ifname or self.ifname
 
     def bss_ifnames(self) -> list[str]:
-        return [self.ifname if i == 0 else f"{self.ifname}_{i}" for i in range(len(self.networks))]
+        # Further BSS keep the short "wap0_1" names: hostapd creates and removes them, and a long card name
+        # such as "wlx001122334455" would leave no room for a suffix (15 characters at most).
+        return [self.base if i == 0 else f"{self.ifname}_{i}" for i in range(len(self.networks))]
 
 
 @dataclass(frozen=True)

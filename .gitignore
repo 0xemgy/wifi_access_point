@@ -36,3 +36,6 @@ secret.key
 .idea/
 .DS_Store
 Thumbs.db
+
+# Commissioning feedback from real deployments (contains MAC/IP addresses, hostnames)
+feedback_commissioning/

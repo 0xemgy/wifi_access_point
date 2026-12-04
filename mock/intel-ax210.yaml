@@ -2,7 +2,7 @@
 # backend/tests/fixtures/helper/iw_list_ax210.txt; a test keeps both in step. Capabilities as reported by the card,
 # NOT verified by operating it. Country 00 as told by the owner. Assumed: no ACS (needs a survey dump).
 name: Intel AX210
-description: One Intel AX210 as reported by a real card (1 SSID; 2.4 GHz or 5 GHz channels 149-173; WPA3, no DFS).
+description: One Intel AX210 as reported by a real card (1 SSID; 2.4 GHz or 5 GHz channels 149-173; 6 GHz shown, no AP; WPA3, no DFS).
 regulatory: { country: "00" }
 radios:
   - mac: "02:00:00:dd:00:00"
@@ -30,6 +30,12 @@ radios:
           - { range: "144", flags: [disabled], max_power_dbm: 0 }
           - { range: "149-173", max_power_dbm: 22 }
           - { range: "177", flags: [disabled], max_power_dbm: 0 }
+      - band: 6g  # shown, not configurable: the card marks every 6 GHz channel allowed in DE as no-IR
+        widths: [20]
+        standards: [ax]
+        channels:
+          - { range: "1-93", flags: [no_ir], max_power_dbm: 22 }
+          - { range: "97-233", flags: [disabled], max_power_dbm: 0 }
 uplinks:
   - { name: eth0, addresses: ["10.0.0.20/24"], management: true }
   - { name: eth1 }

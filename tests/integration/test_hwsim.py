@@ -18,6 +18,7 @@ from conftest import NETNS, sh
 
 from wap.backends.linux import LinuxBackend
 from wap.core.models import DesiredBss, DesiredRadio, DesiredState, RadioCapabilities, usable_channels
+from wap.helper.parsers import parse_iw_dev
 from wap.settings import Settings
 
 PASSPHRASE = "hwsim-test-passphrase"  # noqa: S105 - test network in a simulated radio
@@ -125,7 +126,7 @@ def test_detects_hwsim_radios(radios: list[RadioCapabilities]) -> None:
     for cap in radios[:2]:
         assert cap.model == "mac80211_hwsim (simulated radio)"
         assert cap.ap_supported and cap.max_ap_interfaces >= 2
-        assert [b.band for b in cap.bands] == ["2g", "5g"]
+        assert [b.band for b in cap.bands if b.band != "6g"] == ["2g", "5g"]  # 6 GHz depends on the kernel
         assert cap.wpa3_supported and cap.tx_power_settable
 
 
@@ -140,9 +141,17 @@ def test_uplinks_and_regulatory(backend: LinuxBackend) -> None:
     assert backend.system_info().hostapd_version not in ("unknown", "not installed")
 
 
+def card_ifname(cap: RadioCapabilities, default: str) -> str:
+    """The interface the card already has: the helper uses it as it is and never renames it."""
+    index = int(cap.phy.removeprefix("phy"))
+    names = [d.name for d in parse_iw_dev(sh("iw", "dev")) if d.phy_index == index]
+    return names[0] if names else default
+
+
 def test_multi_ssid_with_bridges_and_wpa2_client(
     backend: LinuxBackend, radios: list[RadioCapabilities], lab: dict[str, Any]
 ) -> None:
+    base = card_ifname(radios[0], "wap0")
     desired = DesiredState(
         (
             radio(
@@ -158,11 +167,11 @@ def test_multi_ssid_with_bridges_and_wpa2_client(
     backend.apply(desired)
     rt = {r.radio_id: r for r in backend.runtime()}[radios[0].id]
     assert rt.state == "active" and rt.channel == 1
-    assert [b.ifname for b in rt.bss] == ["wap0", "wap0_1"]
+    assert [b.ifname for b in rt.bss] == [base, "wap0_1"]
     assert all(b.bssid for b in rt.bss) and rt.bss[0].bssid != rt.bss[1].bssid
 
     ln = links()
-    assert ln["wap0"]["master"] == "br-wapup1" and ln["wapup1"]["master"] == "br-wapup1"
+    assert ln[base]["master"] == "br-wapup1" and ln["wapup1"]["master"] == "br-wapup1"
     assert ln["wap0_1"]["master"] == "br-wapup2" and ln["wapup2"]["master"] == "br-wapup2"
     # risk R4: the uplink's address and route moved to the bridge
     assert addresses(ln["br-wapup2"]) == ["10.99.2.1/24"] and addresses(ln["wapup2"]) == []
@@ -175,7 +184,7 @@ def test_multi_ssid_with_bridges_and_wpa2_client(
     stations = wait_for(
         lambda: [s for s in backend.stations() if s.mac == mac], what="WPA2 client association"
     )
-    assert stations[0].ifname == "wap0"
+    assert stations[0].ifname == base
     disconnect_client(Path(lab["work"]))
 
 

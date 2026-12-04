@@ -141,7 +141,7 @@ cat <<EOF
 Container $VMID ($HOSTNAME_CT), template $TEMPLATE
   management: eth0 -> $MGMT ($MGMT_IP)
 $(for ((n = 0; n < ${#UPLINKS[@]}; n++)); do echo "  uplink:     eth$((n + 1)) -> ${UPLINKS[$n]} (no IP)"; done)
-  WiFi card:  $WIFI moves into the container as wlan0 while it runs
+  WiFi card:  $WIFI moves into the container (same name) while it runs
   unprivileged, ${MEMORY} MB RAM, ${DISK} GB disk on $STORAGE, starts on boot
 EOF
 if [[ $ASSUME_YES -eq 0 && $DRY_RUN -eq 0 ]]; then
@@ -161,7 +161,7 @@ run pct create "$VMID" "$TEMPLATE_STORAGE:vztmpl/$TEMPLATE" \
 CONF="/etc/pve/lxc/$VMID.conf"
 PHYS="lxc.net.10.type: phys
 lxc.net.10.link: $WIFI
-lxc.net.10.name: wlan0
+lxc.net.10.name: $WIFI
 lxc.net.10.flags: up"
 echo "+ append to $CONF:"
 while IFS= read -r line; do echo "    $line"; done <<<"$PHYS"

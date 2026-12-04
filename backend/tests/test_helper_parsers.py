@@ -39,8 +39,9 @@ def test_hwsim_two_phys_dual_band() -> None:
     assert cap.ap_supported
     assert cap.max_ap_interfaces == 16  # 2048 reported, capped
     assert cap.dfs_supported and cap.wpa3_supported and cap.tx_power_settable
-    assert [b.band for b in cap.bands] == ["2g", "5g"]
-    g2, g5 = cap.bands
+    assert [b.band for b in cap.bands] == ["2g", "5g", "6g"]  # 6 GHz: shown, not configurable
+    assert usable_channels(cap, "6g") == []
+    g2, g5, _ = cap.bands
     assert g2.widths == (20, 40) and g2.standards == ("n", "ax")
     assert g5.widths == (20, 40, 80) and g5.standards == ("n", "ac", "ax")
     assert g2.channel(14) is not None and g2.channel(14).disabled  # type: ignore[union-attr]
@@ -88,7 +89,11 @@ def test_real_ax210_matches_mock_profile() -> None:
     _, cap = caps("ax210")
     assert cap.max_ap_interfaces == 1 and cap.wpa3_supported and not cap.dfs_supported
     assert [c.number for c in usable_channels(cap, "2g")] == list(range(1, 14))
-    assert [c.number for c in usable_channels(cap, "5g")] == [149, 153, 157, 161, 165, 169, 173]  # no 6 GHz
+    assert [c.number for c in usable_channels(cap, "5g")] == [149, 153, 157, 161, 165, 169, 173]
+    six = cap.band("6g")
+    assert six is not None and len([c for c in six.channels if not c.disabled]) == 24  # 5945-6425 MHz
+    assert usable_channels(cap, "6g") == []  # shown, never configurable
+    assert any("supports 6 GHz" in n and "no IR" in n for n in cap.limitations())
 
     sim = load_profile(MOCK_DIR / "intel-ax210.yaml").radios[0]
     same = ("phy", "ap_supported", "max_ap_interfaces", "acs_supported", "dfs_supported", "wpa3_supported")
@@ -222,3 +227,21 @@ def test_hostapd_control_replies() -> None:
     assert parse_sta("FAIL\n") is None
     assert hostapd_version("hostapd v2.11\nUser space daemon for IEEE 802.11 AP management") == "2.11"
     assert hostapd_version("") == "unknown"
+
+
+def test_6ghz_is_never_configurable_even_with_free_channels() -> None:
+    """This application does not write 6 GHz AP configurations, whatever the card reports."""
+    from wap.core.models import BandCapabilities, Channel, RadioCapabilities
+
+    free = BandCapabilities("6g", (Channel(1, 5955, 23.0),), (20,), ("ax",))
+    cap = RadioCapabilities(
+        id="02:00:00:00:00:01",
+        phy="phy0",
+        model="m",
+        driver="d",
+        ap_supported=True,
+        max_ap_interfaces=1,
+        bands=(free,),
+    )
+    assert usable_channels(cap, "6g") == []
+    assert "this application cannot run an access point on 6 GHz yet" in " ".join(cap.limitations())

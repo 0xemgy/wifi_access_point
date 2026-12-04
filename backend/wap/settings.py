@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 import tomllib
@@ -12,6 +13,9 @@ from typing import Any, Literal
 PACKAGE_DIR = Path(__file__).resolve().parent
 REPO_DIR = PACKAGE_DIR.parent.parent  # only meaningful in a source checkout
 DEFAULT_CONFIG_FILE = Path("/etc/wap/wap.toml")
+# Settings older versions accepted. Ignored (with a warning) so an existing wap.toml does not stop wap-web.
+# enable_ax: 802.11ax is now used whenever the radio supports it, like 802.11ac (2026-12-04).
+REMOVED_SETTINGS = frozenset({"enable_ax"})
 
 
 @dataclass
@@ -33,7 +37,6 @@ class Settings:
     login_max_failures: int = 5
     login_window_minutes: int = 15
     country_code: str | None = "DE"
-    enable_ax: bool = False
     revisions_keep: int = 50
     argon2_time_cost: int = 3
     argon2_memory_kib: int = 65536
@@ -87,6 +90,9 @@ def load_settings(**overrides: Any) -> Settings:
     if config_file.is_file():
         with open(config_file, "rb") as fh:
             values.update(tomllib.load(fh))
+    for name in REMOVED_SETTINGS.intersection(values):
+        logging.getLogger("wap").warning("Setting %r in %s is no longer used; ignored", name, config_file)
+        del values[name]
     names = {f.name: f for f in fields(Settings)}
     for name, f in names.items():
         env = os.environ.get(f"WAP_{name.upper()}")

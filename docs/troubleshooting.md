@@ -33,6 +33,17 @@ hostapd's own messages appear in the `wap-helper` log (lines `hostapd[pid]: …`
 - `iw list` on the host shows no `AP` in *Supported interface modes* → the card/driver cannot be an access point
   ([hardware.md](hardware.md)).
 
+## The container does not start after a stop
+
+Proxmox reports that the network device (`lxc.net.10.link`) does not exist. When the container stops, the WiFi card
+returns to the host under the name it had **in the container**. If that differs from `link`, the next start fails.
+
+- On the host, `iw dev` shows the card's current name. If it is `wap0` (renamed by v0.1.0) or the old `name` from the
+  container config, rename it back: `ip link set <current name> name <link name>`. A host reboot also restores the
+  original name.
+- Make `lxc.net.10.name` equal to `lxc.net.10.link` in `/etc/pve/lxc/<vmid>.conf` ([proxmox.md](proxmox.md)).
+- No card at all in `iw dev`: it has not returned yet; see "Container restarted quickly" above.
+
 ## Applying fails / "Rollback performed"
 
 The message under the apply bar contains the reason, often with the last hostapd lines. Common causes:

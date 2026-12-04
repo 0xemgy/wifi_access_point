@@ -11,6 +11,7 @@ net2: name=eth2,bridge=vmbr0,tag=30,ip=manual,firewall=0
 # on the host (iw dev). The whole wireless phy moves; it returns to the host when the container stops.
 # Requires "iw" on the host (apt install iw). Not configurable in the GUI.
 lxc.net.10.type: phys
+# "name" must equal "link": after a container stop the card returns to the host under its in-container name.
 lxc.net.10.link: wlp3s0
-lxc.net.10.name: wlan0
+lxc.net.10.name: wlp3s0
 lxc.net.10.flags: up

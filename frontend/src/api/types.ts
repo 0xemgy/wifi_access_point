@@ -1,6 +1,8 @@
 // Types mirroring the backend API (backend/wap/api). Passphrases are write-only and never appear here.
 
 export type Band = "2g" | "5g";
+/** Bands a radio can report; 6 GHz is shown but cannot be configured. */
+export type CapBand = Band | "6g";
 export type Security = "wpa2" | "wpa2_wpa3" | "wpa3";
 export type RadioState = "active" | "off" | "starting" | "dfs_wait" | "failed" | "missing";
 export type WifiOverall = "active" | "partial" | "starting" | "unavailable" | "off";
@@ -33,7 +35,7 @@ export interface Issue {
 }
 
 export interface BandCaps {
-  band: Band;
+  band: CapBand;
   widths: number[];
   standards: string[];
   usable_channel_count: number;

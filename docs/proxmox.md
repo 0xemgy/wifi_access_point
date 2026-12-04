@@ -72,9 +72,14 @@ bash create-container.sh --wifi wlp3s0 \
    ```
    lxc.net.10.type: phys
    lxc.net.10.link: wlp3s0
-   lxc.net.10.name: wlan0
+   lxc.net.10.name: wlp3s0
    lxc.net.10.flags: up
    ```
+
+   Replace `wlp3s0` in **both** lines with the card's name on the host (`iw dev`). `name` must equal `link`: when the
+   container stops, the card comes back to the host under the name it had in the container, and the next start
+   looks for it under `link`. (Version 0.1.0 renamed the card to `wap0` inside the container, so it
+   came back as `wap0`: see [troubleshooting](troubleshooting.md#the-container-does-not-start-after-a-stop).)
 
    While the container runs, the whole WiFi card belongs to it (`iw dev` on the host no longer shows it). When the
    container stops, the card returns to the host. This can take up to about two minutes: before starting the container
