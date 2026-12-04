@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from wap.core.models import Band, BandCapabilities, Channel, RadioCapabilities
+from wap.core.models import BandCapabilities, CapBand, Channel, RadioCapabilities
 
 MAX_AP_INTERFACES = 16  # sanity cap; drivers like mac80211_hwsim report 2048
 MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
@@ -228,19 +228,21 @@ def _parse_combination(text: str) -> Combination:
     return Combination(groups, total, int(chan_m.group(1)) if chan_m else 1, radar)
 
 
-def band_of(freq_mhz: int) -> Band | None:
+def band_of(freq_mhz: int) -> CapBand | None:
     if 2400 <= freq_mhz <= 2500:
         return "2g"
     if 5150 <= freq_mhz <= 5895:
         return "5g"
-    return None  # 6 GHz / 60 GHz / 4.9 GHz public safety: not supported by this app
+    if 5925 <= freq_mhz <= 7125:
+        return "6g"  # shown, but not configurable (see CapBand)
+    return None  # 60 GHz / 4.9 GHz public safety: not supported by this app
 
 
 def phy_capabilities(phy: PhyInfo, radio_id: str, model: str, driver: str, acs: bool) -> RadioCapabilities:
     bands: list[BandCapabilities] = []
     max_power = 0.0
     for b in phy.bands:
-        by_band: dict[Band, list[Channel]] = {}
+        by_band: dict[CapBand, list[Channel]] = {}
         for ch in b.channels:
             kind = band_of(ch.freq_mhz)
             if kind is not None:

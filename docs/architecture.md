@@ -60,20 +60,23 @@ Two options, both documented in `proxmox/`:
    ```
    lxc.net.10.type: phys
    lxc.net.10.link: wlp3s0
-   lxc.net.10.name: wlan0
+   lxc.net.10.name: wlp3s0
    lxc.net.10.flags: up
    ```
    For wireless devices LXC moves the entire wiphy (it calls `iw phy <phy> set netns <pid>`, so `iw` must be installed
-   on the host). When the container stops, the kernel returns the wiphy to the host.
+   on the host). When the container stops, LXC tries to move the interface back by a plain netlink move, which does
+   not work for WiFi interfaces; the kernel returns the wiphy only when the container's network namespace is
+   destroyed, **under the name it had in the container**. `name` must therefore equal `link`, and nothing in the
+   container may rename the interface ([ADR-007](decisions.md#adr-007-the-cards-interface-keeps-its-host-name)).
 2. **Proxmox hookscript (fallback):** a `post-start` hook runs `iw phy <phy> set netns <container-pid>`.
 
 **VM alternative:** if LXC passthrough proves unreliable, the same app runs unchanged in a small VM with the PCIe card
 passed through (requires IOMMU). Only the Proxmox-side documentation differs. The colleague uses the container
 ([ADR-002](decisions.md#adr-002-lxc-container-first-vm-as-fallback)).
 
-**Inside the container:** the helper writes one hostapd config per radio. The first BSS uses the radio's base
-interface `wap<n>` (the helper renames the PHY's existing interface, e.g. `wlan0`, or creates one); additional SSIDs
-are `bss=` sections, for which hostapd itself creates virtual AP interfaces (`wap0_1`, `wap0_2`, …). BSSIDs are
+**Inside the container:** the helper writes one hostapd config per radio. The first BSS uses the interface the card
+already has, e.g. `wlp3s0`, unchanged (only if the card has none, the helper creates `wap<n>`); additional SSIDs are
+`bss=` sections, for which hostapd itself creates virtual AP interfaces (`wap0_1`, `wap0_2`, …). BSSIDs are
 derived from the card's MAC address by hostapd. Unused/disabled SSIDs are simply not rendered.
 
 Radios are identified by their **permanent MAC address**, not by `phyN` name, because PHY numbering changes when a
@@ -263,7 +266,7 @@ channel this is impossible and reported as an error.
 Runs before every hostapd start: apply, rollback, restore and watchdog restart
 ([ADR-005](decisions.md#adr-005-ap-mode-and-regulatory-domain-before-hostapd)).
 
-1. Rename or create the base interface (`wap<n>`).
+1. Use the card's existing interface (never renamed); create `wap<n>` only if the card has none.
 2. If it is not in AP mode: interface down, `iw dev <if> set type __ap`, interface up.
 3. If the configured country does not apply yet: `iw reg set <country>`. A failure (unprivileged container) is ignored.
 4. If `iw reg get` lists the card as `self-managed` and without a country: `iw dev <if> scan`, up to 3 times, until it
@@ -438,7 +441,7 @@ UI language: English by default; see open question O3 in [roadmap.md](roadmap.md
 | Web hardening | CSP `default-src 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, request body size limits |
 | Privilege separation | See Q7: unprivileged web app, root helper with allowlisted ops, re-validation, no shell |
 | Input validation | Pydantic strict models on every endpoint; helper re-validates; SSID/passphrase character rules prevent config injection |
-| Network exposure | The admin UI listens on all addresses (`0.0.0.0`, configurable), but only the management uplink has an IP address in the container, so it is reachable only from the management network (and from SSIDs bridged to it, which the UI warns about). Binding to the management IP itself was dropped: it breaks when DHCP changes the address and adds no protection. |
+| Network exposure | The admin UI listens on all IPv4 and IPv6 addresses (`::` dual stack with IPv4 fallback, configurable), but only the management uplink has IP addresses in the container, so it is reachable only from the management network (and from SSIDs bridged to it, which the UI warns about). Binding to the management IP itself was dropped: it breaks when DHCP changes the address and adds no protection. |
 | Supply chain | Locked dependency versions with hashes; `pip-audit`, `npm audit`, `bandit`, `shellcheck` in CI |
 
 ## 8. Test concept

@@ -77,6 +77,10 @@ FIRMWARE_NOTE = (
 )
 
 
+# Further BSS interfaces created by hostapd ("wap0_1"); never the card's own interface.
+BSS_IFNAME_RE = re.compile(r"^wap\d+_\d+$")
+
+
 class HelperError(Exception):
     """An operation failed; `code` is part of the wire protocol."""
 
@@ -198,7 +202,6 @@ class HelperCore:
         ctrl: hostapd.Ctrl,
         run_dir: Path,
         sysfs: SysFS | None = None,
-        enable_ax: bool = False,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -209,7 +212,6 @@ class HelperCore:
         self.conf_dir = self.run_dir / "conf"
         self.state_file = self.run_dir / "state.json"
         self.sysfs = sysfs or SysFS()
-        self.enable_ax = enable_ax
         self.clock = clock
         self.sleep = sleep
         self.sup = Supervisor(launcher, ctrl, clock, sleep)
@@ -258,7 +260,15 @@ class HelperCore:
                 driver = self.sysfs.phy_driver(info.name)
                 model = model_name(driver, self.sysfs.phy_uevent(info.name))
                 acs = self._detect_acs(mac, info, devs)
-                out[mac] = _Phy(info, phy_capabilities(info, mac, model, driver, acs))
+                cap = phy_capabilities(info, mac, model, driver, acs)
+                own = [
+                    d.name
+                    for d in devs
+                    if d.phy_index == info.index
+                    and not BSS_IFNAME_RE.match(d.name)
+                    and ifname_problem(d.name) is None
+                ]
+                out[mac] = _Phy(info, replace(cap, ifname=own[0] if own else ""))
             self._caps_cache = (now, out)
             return out
 
@@ -396,7 +406,7 @@ class HelperCore:
         for radio, phy in pending:
             try:
                 self._prepare_interfaces(phy.info, radio)
-                self._prepare_radio(phy.info, radio.ifname, desired.country_code)
+                self._prepare_radio(phy.info, radio.base, desired.country_code)
             except (CommandError, StartError) as exc:
                 raise HelperError("apply_failed", f"{phy.cap.model}: {exc}") from exc
 
@@ -436,6 +446,7 @@ class HelperCore:
     def apply(self, desired: DesiredState) -> None:
         with self._apply_lock:
             try:
+                desired = self._with_card_interfaces(desired, self._phys(fresh=True))
                 self._prepare_firmware_radios(desired, self._phys(fresh=True))
                 phys = self._phys(fresh=True)
                 self._validate(desired, [p.cap for p in phys.values()])
@@ -453,10 +464,11 @@ class HelperCore:
 
     def rollback(self) -> None:
         with self._apply_lock:
-            target = self._previous or DesiredState(radios=())
+            phys = self._phys(fresh=True)
+            target = self._with_card_interfaces(self._previous or DesiredState(radios=()), phys)
             self._current = target
             try:
-                self._converge(target, self._phys(fresh=True))
+                self._converge(target, phys)
             except HelperError as exc:
                 raise HelperError("rollback_failed", exc.message) from exc
             self._save_state(target)
@@ -489,7 +501,7 @@ class HelperCore:
         os.replace(tmp, self.state_file)
 
     def _plan(self, radio: DesiredRadio, cap: RadioCapabilities, country: str | None) -> _Plan:
-        conf = render_radio(radio, cap, country, str(self.ctrl_dir), enable_ax=self.enable_ax)
+        conf = render_radio(radio, cap, country, str(self.ctrl_dir))
         key = hashlib.sha256(conf.encode()).hexdigest()
         return _Plan(radio, cap, country, conf, key)
 
@@ -550,10 +562,10 @@ class HelperCore:
 
     def _start(self, plan: _Plan, phy: _Phy, wanted: str | None) -> None:
         self._prepare_interfaces(phy.info, plan.radio)
-        country = self._prepare_radio(phy.info, plan.radio.ifname, wanted)
+        country = self._prepare_radio(phy.info, plan.radio.base, wanted)
         conf = plan.conf
         if country != plan.country:
-            conf = render_radio(plan.radio, plan.cap, country, str(self.ctrl_dir), enable_ax=self.enable_ax)
+            conf = render_radio(plan.radio, plan.cap, country, str(self.ctrl_dir))
         path = self.conf_dir / f"{plan.radio.ifname}.conf"
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
@@ -592,13 +604,34 @@ class HelperCore:
                 "the regulatory domain of the Proxmox host is used."
             )
 
+    def _with_card_interfaces(self, desired: DesiredState, phys: dict[str, _Phy]) -> DesiredState:
+        """Fill in the interface each card already has. It is used as it is, never renamed: a renamed card
+        returns to the Proxmox host under the new name when the container stops, and the container's
+        `lxc.net.N.link` no longer finds it (first real deployment, 2026-12-03)."""
+        try:
+            devs = parse_iw_dev(self.runner.run("iw", ["dev"]).stdout)
+        except CommandError as exc:
+            log.warning("cannot list WiFi interfaces: %s", exc)
+            return desired
+        radios = []
+        for radio in desired.radios:
+            phy = phys.get(radio.radio_id)
+            names: list[str] = []
+            if phy is not None:
+                extra = re.compile(rf"^{re.escape(radio.ifname)}_\d+$")
+                on_phy = [d.name for d in devs if d.phy_index == phy.info.index]
+                names = [n for n in on_phy if not extra.match(n) and ifname_problem(n) is None]
+            base = radio.base_ifname if radio.base_ifname in names else (names[0] if names else "")
+            radios.append(replace(radio, base_ifname=base))
+        return replace(desired, radios=tuple(radios))
+
     def _prepare_interfaces(self, info: PhyInfo, radio: DesiredRadio) -> None:
-        """Make sure the radio's base interface (e.g. wap0) exists on its phy; remove leftovers."""
-        if ifname_problem(radio.ifname) or not PHY_RE.match(info.name):
+        """Make sure the radio's first interface exists on its phy (never renamed); remove leftovers."""
+        base = radio.base
+        if ifname_problem(radio.ifname) or ifname_problem(base) or not PHY_RE.match(info.name):
             raise HelperError("apply_failed", "invalid interface or phy name")
         devs = parse_iw_dev(self.runner.run("iw", ["dev"]).stdout)
-        base = radio.ifname
-        extra = re.compile(rf"^{re.escape(base)}_\d+$")
+        extra = re.compile(rf"^{re.escape(radio.ifname)}_\d+$")
         on_phy = [d for d in devs if d.phy_index == info.index]
         for d in on_phy:
             if extra.match(d.name):  # BSS interface left behind by a crashed hostapd
@@ -608,15 +641,9 @@ class HelperCore:
             return
         if any(d.name == base for d in devs):  # stale interface of ours on another phy
             self.runner.run("iw", ["dev", base, "del"])
-        candidates = [d for d in on_phy if not extra.match(d.name) and ifname_problem(d.name) is None]
-        if candidates:
-            old = candidates[0].name
-            self.runner.run("ip", ["link", "set", "dev", old, "down"])
-            self.runner.run("ip", ["link", "set", "dev", old, "name", base])
-            log.info("renamed %s to %s", old, base)
-        else:
-            self.runner.run("iw", ["phy", info.name, "interface", "add", base, "type", "managed"])
-            log.info("created %s on %s", base, info.name)
+        # The card has no interface at all (e.g. deleted by hand): create one.
+        self.runner.run("iw", ["phy", info.name, "interface", "add", base, "type", "managed"])
+        log.info("created %s on %s", base, info.name)
 
     def _set_tx_power(self, plan: _Plan) -> None:
         if not plan.cap.tx_power_settable:
@@ -624,7 +651,7 @@ class HelperCore:
         dbm = plan.radio.tx_power_dbm
         args = ["fixed", str(int(dbm) * 100)] if dbm is not None else ["auto"]
         try:
-            self.runner.run("iw", ["dev", plan.radio.ifname, "set", "txpower", *args])
+            self.runner.run("iw", ["dev", plan.radio.base, "set", "txpower", *args])
         except CommandError as exc:
             log.warning("radio %s: setting transmit power failed: %s", plan.radio.radio_id, exc)
             inst = self.sup.get(plan.radio.radio_id)
@@ -774,6 +801,16 @@ def _bssid(status: dict[str, str], ifname: str) -> str:
     return ""
 
 
+FAILURE_HINTS = ("fail", "error", "invalid", "not permitted", "not supported", "could not", "unable")
+
+
 def _last_lines(lines: list[str], n: int = 3) -> str:
-    useful = [line for line in lines if line.strip()][-n:]
+    """The hostapd lines that explain a failed start: lines that report a failure, else the last ones.
+
+    hostapd ends with generic lines ("CTRL-EVENT-TERMINATING", "deinit ...") after the real cause, e.g.
+    "DFS start_dfs_cac() failed, -1" / "Interface initialization failed".
+    """
+    nonempty = [line for line in lines if line.strip()]
+    failures = [line for line in nonempty if any(h in line.lower() for h in FAILURE_HINTS)]
+    useful = (failures or nonempty)[-n:]
     return f" (hostapd: {' | '.join(useful)})" if useful else ""

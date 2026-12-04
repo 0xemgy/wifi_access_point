@@ -36,21 +36,41 @@ into the container the same way. For a permanent installation an internal PCIe/M
 ## Intel AX210
 
 Read from the `iw list` output of one real card on Proxmox VE 9.3.1 (2026-12-02, recorded in
-`backend/tests/fixtures/helper/iw_list_ax210.txt`). These are the capabilities the card **reports**; access point
-operation has **not** been tested. Simulated as `mock/intel-ax210.yaml`.
+`backend/tests/fixtures/helper/iw_list_ax210.txt`). Simulated as `mock/intel-ax210.yaml`. The table lists what the card
+**reports**; what was tested in operation follows below it.
 
 | Property | Reported |
 |---|---|
 | SSIDs | 1 (`#{ AP, P2P-client, P2P-GO } <= 1`) |
 | 2.4 GHz | channels 1-13 usable for AP, 20/40 MHz |
 | 5 GHz | only channels 149-173 usable for AP (80 MHz on 149-161); 36-140 are `no IR` |
-| 6 GHz | no channel usable for AP (`no IR` or disabled); not supported by this application anyway |
+| 6 GHz | 24 channels (5945-6425 MHz) reported, all `no IR`; the rest disabled. Shown as "AP not permitted" ([ADR-006](decisions.md#adr-006-wifi-standards-follow-the-card-6-ghz-is-shown-not-configurable)) |
 | DFS | no |
 | WPA3 | yes, by the detection rules below |
-| Automatic channel selection | unknown (needs a survey dump) |
+| Automatic channel selection | yes (survey data available once the interface is up) |
 | Maximum transmit power | 22 dBm on all usable channels |
-| Regulatory domain (`iw reg get` on the host) | `00` (world), as told by the owner; full output not seen |
+| Regulatory domain (`iw reg get` on the host) | `00` (world) before the first scan; the full output was not sent |
 | Setting the country | not possible, as told by the owner: the firmware determines it by scanning and forgets it when the interface goes down ([ADR-005](decisions.md#adr-005-ap-mode-and-regulatory-domain-before-hostapd)) |
+
+### Tested on real hardware
+
+First deployment by the colleague on 2026-12-03 with v0.1.0: privileged LXC container, Alpine Linux 3.24, kernel
+7.0.14-30-pve, hostapd 2.11. **Hardware-verified** (by the colleague):
+
+| Item | Result |
+|---|---|
+| Regulatory domain | found by the firmware after the start sequence (ADR-005): `DE`, source "firmware" |
+| One SSID on 2.4 GHz | works; phones connect and get an address from the expected network |
+| 5 GHz, channel 149, 80 MHz configured | works; phones connect (the width actually used was not checked) |
+| WPA2/WPA3 | works |
+| Connected clients page | shows the phones |
+| Invalid change | rejected with an explanation; a valid change applies afterwards |
+| `rc-service wap-helper restart` | WiFi comes back by itself |
+| Second SSID | not possible: the card supports one AP interface (as reported) |
+| 40 MHz on 2.4 GHz | hostapd falls back to 20 MHz when neighbouring networks overlap (required by the standard, not a fault) |
+| Automatic channel on 5 GHz | **failed** in v0.1.0: hostapd chose DFS channel 128, which the card cannot use; the apply was rolled back correctly. Fixed afterwards by restricting automatic selection to usable channels (not yet re-tested) |
+| Container stop and start | **failed**: the helper had renamed the card's interface to `wap0`; the card returned to the host under that name and the container's `lxc.net` entry no longer matched |
+| Proxmox host reboot | not tested yet |
 
 **Transmit power on channels 149-173:** Germany allows 25 mW (14 dBm) in 5725-5875 MHz
 ([Bundesnetzagentur](https://www.bundesnetzagentur.de/allgemeinzuteilungen.html?nn=666514),

@@ -122,12 +122,16 @@ def main(argv: list[str] | None = None) -> int:
         "--allow-user", action="append", default=None, help="user allowed to connect (default: wap)"
     )
     p.add_argument("--group", default="wap", help="group owning the socket (default: wap)")
-    p.add_argument("--enable-ax", action="store_true", help="enable 802.11ax (WiFi 6) where supported")
     p.add_argument("--log-level", default=os.environ.get("WAP_HELPER_LOG_LEVEL", "INFO"))
     args = p.parse_args(argv)
 
+    # Below WARNING to stdout, the rest to stderr: OpenRC logs stdout as daemon.info, stderr as daemon.err.
+    out = logging.StreamHandler(sys.stdout)
+    out.addFilter(lambda record: record.levelno < logging.WARNING)
+    err = logging.StreamHandler(sys.stderr)
+    err.setLevel(logging.WARNING)
     logging.basicConfig(
-        level=args.log_level.upper(), format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr
+        level=args.log_level.upper(), format="%(levelname)s %(name)s: %(message)s", handlers=[out, err]
     )
     if not sys.platform.startswith("linux"):
         log.error("wap-helper only runs on Linux")
@@ -156,7 +160,6 @@ def main(argv: list[str] | None = None) -> int:
         HostapdCtrl(run_dir / "hostapd"),
         run_dir,
         SysFS(),
-        enable_ax=args.enable_ax,
     )
     core.prepare_dirs()
     server = create_server(Path(args.socket), core, allowed, group)

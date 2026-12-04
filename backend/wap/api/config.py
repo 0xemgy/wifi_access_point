@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
@@ -106,19 +107,19 @@ def preview(_: Admin, ctx: Ctx, db: Db) -> list[dict[str, Any]]:
     for radio in desired.radios:
         if not radio.enabled or not radio.networks:
             continue
+        cap = caps.get(radio.radio_id)
+        if cap is not None:  # the helper uses the card's own interface (ADR-007)
+            radio = replace(radio, base_ifname=cap.ifname)
         item: dict[str, Any] = {
             "radio_id": radio.radio_id,
-            "ifname": radio.ifname,
+            "ifname": radio.base,
             "config": None,
             "error": None,
         }
-        cap = caps.get(radio.radio_id)
         try:
             if cap is None:
                 raise RenderError("radio not present")
-            item["config"] = render_radio(
-                radio, cap, desired.country_code, mask_secrets=True, enable_ax=ctx.settings.enable_ax
-            )
+            item["config"] = render_radio(radio, cap, desired.country_code, mask_secrets=True)
         except RenderError as exc:
             item["error"] = str(exc)
         out.append(item)

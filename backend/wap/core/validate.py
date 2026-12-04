@@ -126,7 +126,7 @@ def validate_state(
         enabled_nets = list(radio.networks)  # the desired state only carries enabled networks
         cap = caps.get(radio.radio_id)
 
-        if ifname_problem(radio.ifname):
+        if ifname_problem(radio.ifname) or (radio.base_ifname and ifname_problem(radio.base_ifname)):
             res.error("ifname_invalid", f"{rpath}/ifname", "Invalid interface name.")
         for name in radio.bss_ifnames():
             ifnames[name] += 1

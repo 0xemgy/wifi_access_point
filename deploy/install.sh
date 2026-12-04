@@ -12,7 +12,7 @@ DATA=/var/lib/wap
 PASSWORD_FILE=/root/wap-initial-password
 
 PORT=8443
-LISTEN=0.0.0.0
+LISTEN="::"
 COUNTRY=DE
 START=1
 ONLINE=0
@@ -22,7 +22,7 @@ usage() {
 Usage: $0 [options]
 
   --port PORT       HTTPS port of the web interface (default 8443; first install only)
-  --listen ADDRESS  listen address (default 0.0.0.0; first install only)
+  --listen ADDRESS  listen address (default :: = all IPv4 and IPv6 addresses; first install only)
   --country CC      WiFi country code, e.g. DE, AT, CH, US (default DE; first install only)
   --no-start        install, but do not enable/start the services
   --online          allow downloading Python packages (only needed without a bundled wheels/ directory)

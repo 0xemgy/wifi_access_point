@@ -31,7 +31,7 @@ The installer:
 - creates a self-signed TLS certificate and the admin account with a random password,
 - installs and starts the services `wap-helper` (root, controls the WiFi) and `wap-web` (web interface, user `wap`).
 
-Options (`install.sh --help`): `--port` (default 8443), `--listen` (default `0.0.0.0`), `--country` (default `DE`),
+Options (`install.sh --help`): `--port` (default 8443), `--listen` (default `::`, all IPv4 and IPv6 addresses), `--country` (default `DE`),
 `--no-start`.
 
 ## First login
@@ -64,7 +64,7 @@ too (the interface warns about this).
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `port`, `host` | `8443`, `0.0.0.0` | web interface address |
+| `port`, `host` | `8443`, `::` | web interface address. `::` = all IPv4 and IPv6 addresses; without IPv6 in the container it falls back to IPv4 only. Installations of v0.1.0 have `0.0.0.0` (IPv4 only): change it to `"::"` for IPv6 access |
 | `tls_cert`, `tls_key` | `/etc/wap/tls/*.pem` | replace with your own certificate if you like (key readable by group `wap`) |
 | `country_code` | `DE` | country written into the hostapd configuration (the host's regulatory domain still applies) |
 | `session_idle_minutes` | `30` | automatic logout |

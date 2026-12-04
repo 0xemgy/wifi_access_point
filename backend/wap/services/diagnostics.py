@@ -24,9 +24,14 @@ from wap.security.redact import redact
 from wap.settings import Settings
 
 SETTINGS_SHOWN = (
-    "mode", "host", "port", "country_code", "enable_ax", "data_dir", "helper_socket", "frontend_dist",
+    "mode", "host", "port", "country_code", "data_dir", "helper_socket", "frontend_dist",
     "session_idle_minutes", "session_absolute_hours", "revisions_keep",
 )  # fmt: skip
+
+
+def _setting(value: Any) -> Any:
+    """JSON-native values (true, 8443, null) instead of Python's str() ("True"), paths as text."""
+    return value if value is None or isinstance(value, bool | int | str) else str(value)
 
 
 def _safe(fn: Callable[[], Any]) -> Any:
@@ -43,7 +48,7 @@ def collect(settings: Settings, db: Database, backend: WifiBackend) -> dict[str,
         "version": __version__,
         "python": sys.version.split()[0],
         "platform": platform.platform(),
-        "settings": {k: str(getattr(settings, k)) for k in SETTINGS_SHOWN},
+        "settings": {k: _setting(getattr(settings, k)) for k in SETTINGS_SHOWN},
         "tls_configured": bool(settings.tls_cert and settings.tls_key),
     }
 

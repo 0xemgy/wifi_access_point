@@ -65,6 +65,10 @@ function RadioCard({ radio }: { radio: Radio }) {
   const bandCaps = caps?.bands.find((b) => b.band === band);
   const selected = channels.data?.find((c) => c.number === channel);
   const widthOptions = channel === 0 ? (bandCaps?.widths ?? [20]) : (selected?.widths.length ? selected.widths : [20]);
+  // Keep the chosen width visible even if the channel list does not offer it (still loading, or the card
+  // reported fewer channels for a moment, e.g. while its regulatory domain was being re-detected). A select
+  // whose value has no option silently shows the first one, which looked like "jumped back to 20 MHz".
+  const shownWidths = widthOptions.includes(width) ? widthOptions : [...widthOptions, width].sort((a, b) => a - b);
   const maxTx = Math.min(caps?.tx_power_max_dbm ?? 20, selected ? Math.floor(selected.max_power_dbm) : 99);
 
   const changeBand = (b: Band) => {
@@ -115,7 +119,10 @@ function RadioCard({ radio }: { radio: Radio }) {
               description={`${radio.enabled_network_count} enabled network(s) on this radio`} />
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Frequency band" htmlFor={`band-${radio.id}`}>
+              <Field label="Frequency band" htmlFor={`band-${radio.id}`}
+                hint={caps?.bands.some((b) => b.usable_channel_count === 0)
+                  ? "Bands marked \"AP not permitted\" are supported by the card, but not for an access point here (see Limitations)."
+                  : undefined}>
                 <Select id={`band-${radio.id}`} value={band} disabled={!caps?.ap_supported}
                   onChange={(e) => changeBand(e.target.value as Band)}>
                   {caps?.bands.map((b) => (
@@ -141,7 +148,11 @@ function RadioCard({ radio }: { radio: Radio }) {
               <Field label="Channel width" htmlFor={`width-${radio.id}`}>
                 <Select id={`width-${radio.id}`} value={width} disabled={!caps?.ap_supported}
                   onChange={(e) => setWidth(Number(e.target.value))}>
-                  {widthOptions.map((w) => <option key={w} value={w}>{w} MHz</option>)}
+                  {shownWidths.map((w) => (
+                    <option key={w} value={w}>
+                      {w} MHz{channels.data && !widthOptions.includes(w) ? " (currently not offered)" : ""}
+                    </option>
+                  ))}
                 </Select>
               </Field>
               <Field label="Transmit power" htmlFor={`tx-${radio.id}`}

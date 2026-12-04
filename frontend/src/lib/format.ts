@@ -1,7 +1,7 @@
 import type { ApplyStatus, Band, RadioState, Security, WifiOverall } from "../api/types";
 
 export function bandLabel(band: Band | string): string {
-  return band === "2g" ? "2.4 GHz" : band === "5g" ? "5 GHz" : band;
+  return ({ "2g": "2.4 GHz", "5g": "5 GHz", "6g": "6 GHz" } as Record<string, string>)[band] ?? band;
 }
 
 export function securityLabel(security: Security): string {

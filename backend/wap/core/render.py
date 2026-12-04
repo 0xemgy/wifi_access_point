@@ -38,13 +38,12 @@ def render_radio(
     country_code: str | None = None,
     ctrl_dir: str = DEFAULT_CTRL_DIR,
     mask_secrets: bool = False,
-    enable_ax: bool = False,
 ) -> str:
     """Render the hostapd.conf for one radio (all its BSS)."""
     if not radio.networks:
         raise RenderError("radio has no networks to render")
-    if ifname_problem(radio.ifname):
-        raise RenderError(f"invalid interface name {radio.ifname!r}")
+    if ifname_problem(radio.ifname) or ifname_problem(radio.base):
+        raise RenderError(f"invalid interface name {radio.base!r}")
     if "\n" in ctrl_dir or "\r" in ctrl_dir:
         raise RenderError("invalid ctrl_interface directory")
     bcap = cap.band(radio.band)
@@ -63,6 +62,13 @@ def render_radio(
 
     lines.append("hw_mode=g" if radio.band == "2g" else "hw_mode=a")
     lines.append("channel=acs_survey" if radio.channel == 0 else f"channel={int(radio.channel)}")
+    if radio.channel == 0:
+        # Without a channel list, hostapd's ACS also considers channels the radio cannot use as an AP. Seen on
+        # the Intel AX210: it picked DFS channel 128 although the card cannot do radar detection, and failed.
+        acs_channels = [c.number for c in usable_channels(cap, radio.band)]
+        if not acs_channels:
+            raise RenderError(f"no channel on band {radio.band} allows access point operation")
+        lines.append("chanlist=" + " ".join(str(n) for n in acs_channels))
 
     ch = bcap.channel(radio.channel) if radio.channel else None
     if country_code and radio.band == "5g" and (radio.channel == 0 or (ch is not None and ch.radar)):
@@ -89,7 +95,7 @@ def render_radio(
                 lines.append(f"vht_oper_centr_freq_seg0_idx={center}")
         else:
             lines.append("vht_oper_chwidth=0")
-    if enable_ax and "ax" in bcap.standards:
+    if "ax" in bcap.standards:  # like 802.11ac: whenever the radio reports HE for AP mode
         lines.append("ieee80211ax=1")
         if radio.band == "5g" and radio.width == 80:
             lines.append("he_oper_chwidth=1")

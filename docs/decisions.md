@@ -9,6 +9,8 @@
 | ADR-003 | Alpine Linux recommended, Debian supported | Accepted |
 | ADR-004 | Admin UI listens on all addresses | Proposed |
 | ADR-005 | AP mode and regulatory domain before hostapd | Accepted |
+| ADR-006 | WiFi standards follow the card; 6 GHz is shown, not configurable | Accepted |
+| ADR-007 | The card's interface keeps its host name | Accepted |
 
 ## Deviations from the spec
 
@@ -72,7 +74,9 @@ the installer and the service files.
 
 **Status:** Proposed (2026-12-01)
 
-**Decision:** The admin UI listens on `0.0.0.0` (configurable) instead of the management IP.
+**Decision:** The admin UI listens on all addresses, IPv4 and IPv6 (`::`, dual stack; configurable) instead of the
+management IP. If the container has no IPv6, it listens on all IPv4 addresses. IPv6 added 2026-12-04 after the first
+deployment showed the UI was unreachable over IPv6 (user's decision).
 
 **Why:** Only the management uplink has an IP address in the container, so binding to it adds no protection, and it
 breaks when DHCP changes the address.
@@ -92,3 +96,37 @@ failed to start when it changed the mode itself.
 
 **Consequences:** Where the card receives no network that announces a country, WiFi does not start, not even on
 2.4 GHz. `iw reg set` changes the domain of the running host kernel; no host configuration file is edited.
+
+## ADR-006: WiFi standards follow the card; 6 GHz is shown, not configurable
+
+**Status:** Accepted (2026-12-04, user's decision after the first deployment)
+
+**Decision:** 802.11ax (WiFi 6) is switched on whenever the radio reports HE support for AP mode, exactly like 802.11n
+and 802.11ac; there is no setting for it. The former `enable_ax` setting is removed; an `enable_ax` line left in
+`wap.toml` is ignored with a warning. A 6 GHz band reported by the card is listed on the *Radios* page as "AP not
+permitted", with a note that the card supports 6 GHz but no channel allows access point operation here. 6 GHz cannot be
+selected; the application does not generate 6 GHz access point configurations even if a card permits it.
+
+**Why:** On the colleague's AX210 `enable_ax = true` in `wap.toml` had no effect (only the helper's `--enable-ax` flag
+did), and the 6 GHz band was missing from the UI altogether, which looked like a detection fault. The AX210 reports
+the 24 channels of the German 6 GHz range (5945-6425 MHz) but marks all of them "no IR".
+
+**Consequences:** 802.11ax in AP mode on the AX210 is not hardware-verified yet; if hostapd rejects it, the apply is
+rolled back as usual. Real 6 GHz access points would need separate work (WPA3-only, 6 GHz operating classes).
+
+## ADR-007: The card's interface keeps its host name
+
+**Status:** Accepted (2026-12-04, user's decision after the first deployment)
+
+**Decision:** The `lxc.net` lines stay the documented way to move the card into the container, with `name` equal to
+`link`. The helper uses the card's existing interface as it is and never renames it; only a card without any
+interface gets a new one (`wap<n>`). Additional SSIDs keep the names `wap<n>_1`, … (created and removed by hostapd).
+
+**Why:** On the colleague's AX210 the container did not start again after a stop: the helper had renamed the card to
+`wap0`, and the card returned to the host under that name. The LXC source shows why the name matters: on start LXC
+moves the whole card with `iw phy … set netns`, on stop it only tries a plain netlink move, which does not work for
+WiFi interfaces (only a warning is logged). The card comes back when the container's network namespace is destroyed,
+under its in-container name. With the former example (`name: wlan0`) the same failure would have happened.
+
+**Consequences:** If the container is started again before the card is back on the host, the start still fails
+(risk R10). Not yet verified on the real card. The hookscript stays the documented fallback, unchanged.

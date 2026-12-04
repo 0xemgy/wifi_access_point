@@ -246,6 +246,7 @@ jobs:
           grep -q -- "--net1 name=eth1,bridge=vmbr1,ip=manual,firewall=0" dry-run.txt
           grep -q -- "--net2 name=eth2,bridge=vmbr0,tag=30,ip=manual,firewall=0" dry-run.txt
           grep -q "lxc.net.10.link: wlp3s0" dry-run.txt
+          grep -q "lxc.net.10.name: wlp3s0" dry-run.txt
           if bash proxmox/create-container.sh --dry-run --wifi 'bad;name' 2>/dev/null; then exit 1; fi
           bash proxmox/wap-wifi-hook.sh 100 pre-start
           sh deploy/install.sh --help >/dev/null
