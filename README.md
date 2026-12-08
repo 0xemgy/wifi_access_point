@@ -46,7 +46,7 @@ in the same network as wired devices. DHCP, DNS, routing and firewalling stay wi
 
 1. On the host: `bash proxmox/host-check.sh`, then prepare the host ([proxmox.md](docs/proxmox.md)).
 2. Create the container and install, e.g.
-   `bash proxmox/create-container.sh --wifi wlp3s0 --mgmt vmbr0 --uplink vmbr1 --bundle wap-0.1.0.tar.gz`
+   `bash proxmox/create-container.sh --wifi wlp3s0 --mgmt vmbr0 --uplink vmbr1 --bundle wap-0.2.0.tar.gz`
 3. Open `https://<container-ip>:8443/`, sign in as `admin` with the password from `/root/wap-initial-password`.
 
 Try it without hardware (any OS, simulation mode): see [docs/development.md](docs/development.md).

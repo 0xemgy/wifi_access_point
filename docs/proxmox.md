@@ -50,7 +50,7 @@ and can install the application straight away. It shows everything and asks befo
 bash create-container.sh --wifi wlp3s0 \
      --mgmt vmbr0 \
      --uplink vmbr1 --uplink vmbr0,tag=30 \
-     --bundle /root/wap-0.1.0.tar.gz
+     --bundle /root/wap-0.2.0.tar.gz
 ```
 
 | Option | Meaning |
