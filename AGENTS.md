@@ -14,6 +14,10 @@ Web app to manage a Linux multi-SSID WiFi **access point** (not a router) runnin
 - `wap-web` runs unprivileged. Only `wap-helper` runs as root; it is stdlib-only, accepts a fixed allowlist of
   operations, re-validates input, never uses a shell.
 - WiFi passphrases and admin passwords never appear in logs, API responses, or audit entries.
+- Never rename the WiFi card's interface in the container: after a container stop the card returns to the host under
+  its in-container name, and `lxc.net.N.link` must still match ([ADR-007](docs/decisions.md)).
+- Real-deployment feedback is dropped into `feedback_commissioning/` (gitignored). It contains client MACs, hostnames,
+  IP addresses and SSIDs: never commit it, and never copy such identifiers into docs, tests or commit messages.
 
 ## Layout
 - `backend/` FastAPI app (`wap` package) incl. `wap.helper` (privileged daemon)
@@ -35,8 +39,12 @@ In `backend/` (setup, Linux and release: [docs/development.md](docs/development.
 .\.venv\Scripts\bandit -q -r wap
 ```
 
-In `frontend/`: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`. E2E in `tests/e2e/` (after the
-frontend build): set `E2E_PYTHON` to the absolute Windows path of the venv's `python.exe`, then `npx playwright test`.
+CI also runs `ruff format --check wap tests ../tests/integration ../tests/install ../tests/make_test_report.py`.
+
+In `frontend/`: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`. Run Vitest from a path with an
+upper-case drive letter (`Set-Location C:\work\...`); with `c:\` every suite fails with "failed to find the current
+suite". E2E in `tests/e2e/` (after the frontend build): set `E2E_PYTHON` to the absolute Windows path of the venv's
+`python.exe`, then `npx playwright test`.
 
 ## Documents
 [spec.md](spec.md) requirements · [docs/architecture.md](docs/architecture.md) ·

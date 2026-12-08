@@ -12,13 +12,13 @@ Supported: **Alpine Linux** 3.21+ (OpenRC, recommended) and **Debian 13** (syste
 ## Install
 
 1. Download the release bundle `wap-<version>.tar.gz` (GitHub releases) and copy it into the container, e.g. from
-   the Proxmox host: `pct push <vmid> wap-0.1.0.tar.gz /root/wap-0.1.0.tar.gz`
+   the Proxmox host: `pct push <vmid> wap-0.2.0.tar.gz /root/wap-0.2.0.tar.gz`
 2. Inside the container (`pct enter <vmid>`), as root:
 
    ```sh
    cd /root
-   tar -xzf wap-0.1.0.tar.gz
-   sh wap-0.1.0/deploy/install.sh
+   tar -xzf wap-0.2.0.tar.gz
+   sh wap-0.2.0/deploy/install.sh
    ```
 
 The installer:
